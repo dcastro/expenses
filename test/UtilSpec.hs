@@ -75,6 +75,7 @@ getIsExpenseTest = do
           , cronSchedule = ""
           , tagPatterns = mempty
           , notExpenses = ["transfers"]
+          , suggestions = Nothing
           , budget =
               BudgetConfig
                 { tagGroups = []

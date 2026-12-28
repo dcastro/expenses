@@ -35,6 +35,8 @@ cd "$repo"
 EXPENSES_NORDIGEN_SECRET_ID=dummy \
 EXPENSES_NORDIGEN_SECRET_KEY=dummy \
 EXPENSES_NTFY_TOPIC=dummy \
+EXPENSES_GOOGLE_CLIENT_ID=dummy \
+EXPENSES_GOOGLE_CLIENT_SECRET=dummy \
   nohup stack run expenses-manager-server -- \
     --user test \
     --port "$PORT" \

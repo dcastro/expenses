@@ -44,6 +44,16 @@ data BudgetConfig = BudgetConfig
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON)
 
+-- | Description suggestions from the user's e-mails. See `docs/plans/email-description-suggestions.md`.
+data SuggestionsConfig = SuggestionsConfig
+  { gmailAccounts :: [Text]
+  -- ^ The server reads e-mails only from these accounts.
+  , gmailOAuthCallbackUrl :: Text
+  -- ^ Google sends the OAuth response to this URL. It must be registered in Google Cloud.
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (FromJSON)
+
 data AppConfig = AppConfig
   { institutions :: [InstitutionInfo]
   , admins :: [Text]
@@ -56,6 +66,8 @@ data AppConfig = AppConfig
   , notExpenses :: [TagName]
   , budget :: BudgetConfig
   , pushNotifications :: PushNotificationsConfig
+  , suggestions :: Maybe SuggestionsConfig
+  -- ^ If it's not in the config file, the suggestions are off.
   }
   deriving stock (Eq, Show)
 

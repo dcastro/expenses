@@ -28,7 +28,9 @@ MEGA_DIR="/home/dc/mega/expenses-manager/"
 SUFFIX="${1:-}"
 
 # Sync RPI -> Localhost
+# `state.yaml` contains secrets (Gmail tokens), so we don't copy it.
 rsync --archive --verbose --progress --partial \
+    --exclude 'state.yaml*' \
     "${REMOTE_DIR}/" \
     "${LOCALHOST_DIR}"
 

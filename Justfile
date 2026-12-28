@@ -15,6 +15,7 @@ restore-dev-app-dir:
     # Clone the db and event log from the Raspberry Pi to be able to test with real data.
     rsync --archive --verbose --progress --partial \
         --exclude 'logs/' \
+        --exclude 'state.yaml*' \
         "dc@{{ remote }}:/home/dc/.local/share/expenses-manager/" \
         "{{ dev-app-dir }}/"
     # Override with the local config

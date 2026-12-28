@@ -11,6 +11,9 @@ data Env = Env
   , nordigenSecretId :: Text
   , nordigenSecretKey :: Text
   , ntfyTopic :: Text
+  , googleClientId :: Text
+  , googleClientSecret :: Text
+  , statePath :: FilePath
   , config :: AppConfig
   }
 

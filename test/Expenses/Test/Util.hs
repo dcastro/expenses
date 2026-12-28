@@ -44,6 +44,9 @@ mkTestEnv = do
       , nordigenSecretId = ""
       , nordigenSecretKey = ""
       , ntfyTopic = ""
+      , googleClientId = "google-client-id"
+      , googleClientSecret = ""
+      , statePath = "/dev/null"
       , config
       }
 

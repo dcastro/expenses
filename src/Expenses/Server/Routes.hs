@@ -19,13 +19,16 @@ import Expenses.Server.Options (ServerOptions (..))
 import Expenses.Server.Options qualified as Opt
 import Expenses.Server.Routes.AllAccounts qualified as AllAccounts
 import Expenses.Server.Routes.AllTags qualified as AllTags
+import Expenses.Server.Routes.ConnectGmail qualified as ConnectGmail
 import Expenses.Server.Routes.GetAvailableDateRange (DateRange)
 import Expenses.Server.Routes.GetAvailableDateRange qualified as GetAvailableDateRange
 import Expenses.Server.Routes.GetBudget qualified as GetBudget
+import Expenses.Server.Routes.GetGmailAccounts qualified as GetGmailAccounts
 import Expenses.Server.Routes.GetReviewTransactions qualified as GetReviewTransactions
 import Expenses.Server.Routes.GetSyncStatus qualified as GetSyncStatus
 import Expenses.Server.Routes.GetTransactionItems qualified as GetTransactionItems
 import Expenses.Server.Routes.GetTransactions qualified as GetTransactions
+import Expenses.Server.Routes.GmailCallback qualified as GmailCallback
 import Expenses.Server.Routes.InsertNew qualified as InsertNew
 import Expenses.Server.Routes.ModifyTransaction qualified as ModifyTransaction
 import Expenses.Server.Routes.RenewRequisition qualified as RenewRequisition
@@ -100,6 +103,7 @@ data PrivateAPI mode = PrivateAPI
   , syncStatus :: mode :- "sync-status" :> Get '[JSON] GetSyncStatus.SyncStatusResponse
   , getAvailableDateRange :: mode :- "dates" :> Get '[JSON] DateRange
   , budget :: mode :- "budget" :> RequiredParam "month" Month :> Get '[JSON] GetBudget.BudgetInfo
+  , gmailAccounts :: mode :- "gmail" :> "accounts" :> Get '[JSON] [GetGmailAccounts.GmailAccount]
   }
   deriving stock (Generic)
 
@@ -131,6 +135,22 @@ data AdminAPI mode = AdminAPI
           :> "renew-requisition"
           :> ReqBody '[JSON] RenewRequisition.RenewRequisitionBody
           :> Post '[JSON] RenewRequisition.RenewRequisitionResponse
+  , connectGmail ::
+      mode
+        :- "gmail"
+          :> "accounts"
+          :> Capture "email" Text
+          :> "connect"
+          :> ReqBody '[JSON] ConnectGmail.ConnectGmailBody
+          :> Post '[JSON] ConnectGmail.ConnectGmailResponse
+  , gmailCallback ::
+      mode
+        :- "gmail"
+          :> "callback"
+          :> RequiredParam "state" Text
+          :> QueryParam "code" Text
+          :> QueryParam "error" Text
+          :> Verb 'GET 302 '[JSON] (Headers '[Header "Location" Text] NoContent)
   }
   deriving stock (Generic)
 
@@ -177,9 +197,9 @@ main = do
           }
 
   mkEnv :: (MonadIO m) => ServerOptions -> m Env
-  mkEnv ServerOptions{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, configPath} = do
+  mkEnv ServerOptions{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, googleClientId, googleClientSecret, configPath, statePath} = do
     config <- Config.loadAppConfig configPath
-    pure Env{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, config}
+    pure Env{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, googleClientId, googleClientSecret, statePath, config}
 
   mkDbConn :: (MonadIO m, MonadLog m) => ServerOptions -> Logger -> m (MVar Connection)
   mkDbConn ServerOptions{dbPath, isVerbose} logger = do
@@ -283,6 +303,7 @@ mkServer resourcesDir =
           , syncStatus = GetSyncStatus.getSyncStatusHandler
           , getAvailableDateRange = GetAvailableDateRange.getAvailableDateRangeHandler
           , budget = GetBudget.getBudgetHandler
+          , gmailAccounts = GetGmailAccounts.getGmailAccountsHandler
           }
     , admin = \admin ->
         AdminAPI
@@ -292,6 +313,8 @@ mkServer resourcesDir =
           , runSync = RunSync.runSyncHandler
           , runBalanceCheck = RunBalanceCheck.runBalanceCheckHandler
           , renewRequisition = RenewRequisition.renewRequisitionHandler admin
+          , connectGmail = ConnectGmail.connectGmailHandler admin
+          , gmailCallback = GmailCallback.gmailCallbackHandler admin
           }
     , health = pure "OK"
     , static = getStaticHandler resourcesDir

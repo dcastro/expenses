@@ -5,10 +5,12 @@ import Prelude
 import App.Routes as Routes
 import Core.API as API
 import Core.APITypes as API
+import Core.Display (display)
 import Data.Array as Arr
-import Data.Maybe (Maybe(..), fromMaybe)
+import Data.Maybe (Maybe(..), fromMaybe, isJust)
 import Data.Set (Set)
 import Data.Set as Set
+import Effect (Effect)
 import Effect.Aff.Class (class MonadAff)
 import Halogen as H
 import Halogen.HTML as HH
@@ -31,8 +33,11 @@ type State =
   , institutions :: Array API.InstitutionSyncStatus
   -- Accounts that the user has connected to, but are missing from their config.
   , missingAccounts :: Array API.MissingInstitutionAccounts
+  -- The Gmail accounts in the config. Empty when the description suggestions are off.
+  , gmailAccounts :: Array API.GmailAccount
   , loading :: Boolean -- Whether the account statuses are currently being loaded from the server
   , renewing :: Boolean -- Whether a requisition renewal is currently in progress
+  , connectingGmail :: Boolean -- Whether we're waiting for the link to Google's authorization page
   , syncing :: Boolean -- Whether we're currently syncing accounts
   -- Set of account IDs for which the sync error details are currently expanded in the UI
   , expandedErrors :: Set String
@@ -41,6 +46,7 @@ type State =
 data Action
   = Initialize
   | RenewRequisition String
+  | ConnectGmail String
   | SyncNow
   | ToggleError String
 
@@ -51,8 +57,10 @@ component =
         { isAdmin
         , institutions: []
         , missingAccounts: []
+        , gmailAccounts: []
         , loading: false
         , renewing: false
+        , connectingGmail: false
         , syncing: false
         , expandedErrors: Set.empty
         }
@@ -84,6 +92,7 @@ render state =
                   [ HH.text "Sync now" ]
               ]
           else HH.text ""
+        , renderGmailAccounts state
         ]
     ]
 
@@ -156,6 +165,41 @@ renderInstitution state institution =
         (institution.accountStatuses <#> renderAccount state)
     ]
 
+renderGmailAccounts :: forall w. State -> HH.HTML w Action
+renderGmailAccounts state =
+  if Arr.null state.gmailAccounts then
+    HH.text ""
+  else
+    HH.div [ classes' "mt-6" ]
+      [ HH.h5 [ classes' "title is-5 has-text-centered" ] [ HH.text "Email accounts" ]
+      , HH.div [ classes' "box" ]
+          $ Arr.intersperse (HH.hr [ classes' "my-2" ]) (state.gmailAccounts <#> renderGmailAccount state)
+      ]
+
+renderGmailAccount :: forall w. State -> API.GmailAccount -> HH.HTML w Action
+renderGmailAccount state account =
+  HH.div [ classes' "columns is-mobile is-vcentered" ]
+    [ HH.div [ classes' "column" ]
+        [ HH.p [ HP.style "overflow-wrap: anywhere" ] [ HH.text account.email ]
+        , HH.p [ classes' "is-size-7 has-text-grey" ]
+            [ HH.text case account.connectedAt of
+                Just date -> "Connected on " <> display date
+                Nothing -> "Not connected"
+            ]
+        ]
+    , if state.isAdmin then
+        HH.div [ classes' "column is-narrow" ]
+          [ HH.button
+              [ classes' "button is-small"
+              , HP.disabled (state.connectingGmail || state.renewing || state.syncing)
+              , HE.onClick \_ -> ConnectGmail account.email
+              ]
+              [ HH.text $ if isJust account.connectedAt then "Reconnect" else "Connect" ]
+          ]
+      else
+        HH.text ""
+    ]
+
 requisitionStatusTagClass :: Maybe String -> String
 requisitionStatusTagClass = case _ of
   Just "LINKED" -> "is-success"
@@ -203,14 +247,22 @@ handleAction :: forall m. MonadAff m => Action -> H.HalogenM State Action () Out
 handleAction = case _ of
   Initialize -> do
     H.modify_ _ { loading = true }
+    -- NOTE: load these first. This is fast, and it works also when Nordigen is not available.
+    gmailAccounts <- H.liftAff API.getGmailAccounts
+    H.modify_ _ { gmailAccounts = gmailAccounts }
     syncStatus <- H.liftAff API.getSyncAccountStatus
     H.modify_ _ { institutions = syncStatus.institutions, missingAccounts = syncStatus.missingAccounts, loading = false }
 
   RenewRequisition institutionId -> do
     H.modify_ _ { renewing = true }
-    baseUrl <- H.liftEffect HtmlUtils.frontendBaseUrl
-    let redirectUrl = baseUrl <> "#" <> (RouteDuplex.print Routes.routeCodec (Routes.Accounts Routes.defaultModalFlag))
+    redirectUrl <- H.liftEffect accountsPageUrl
     response <- H.liftAff $ API.renewRequisition institutionId { redirect: redirectUrl }
+    H.liftEffect $ HtmlUtils.redirectTo response.link
+
+  ConnectGmail email -> do
+    H.modify_ _ { connectingGmail = true }
+    redirectUrl <- H.liftEffect accountsPageUrl
+    response <- H.liftAff $ API.connectGmail email { redirect: redirectUrl }
     H.liftEffect $ HtmlUtils.redirectTo response.link
 
   SyncNow -> do
@@ -226,3 +278,9 @@ handleAction = case _ of
           if Set.member accountId s.expandedErrors then Set.delete accountId s.expandedErrors
           else Set.insert accountId s.expandedErrors
       }
+
+-- | The full URL of this page, for the external pages that must send the user back here.
+accountsPageUrl :: Effect String
+accountsPageUrl = do
+  baseUrl <- HtmlUtils.frontendBaseUrl
+  pure $ baseUrl <> "#" <> RouteDuplex.print Routes.routeCodec (Routes.Accounts Routes.defaultModalFlag)

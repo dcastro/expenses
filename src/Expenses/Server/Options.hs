@@ -27,6 +27,8 @@ data ServerOptions = ServerOptions
   , dbPath :: FilePath
   , eventLogPath :: FilePath
   , configPath :: FilePath
+  , statePath :: FilePath
+  -- ^ Path to the file that the server uses to store the Gmail tokens. See `Expenses.State`.
   , runCron :: Bool
   -- ^ Whether to run cron jobs.
   , demoMode :: Bool
@@ -47,6 +49,8 @@ data ServerOptions = ServerOptions
   , nordigenSecretId :: Text
   , nordigenSecretKey :: Text
   , ntfyTopic :: Text
+  , googleClientId :: Text
+  , googleClientSecret :: Text
   }
   deriving stock (Show, Generic)
 
@@ -55,6 +59,8 @@ mkServerOptions = do
   nordigenSecretId <- liftIO $ getEnv "EXPENSES_NORDIGEN_SECRET_ID"
   nordigenSecretKey <- liftIO $ getEnv "EXPENSES_NORDIGEN_SECRET_KEY"
   ntfyTopic <- liftIO $ getEnv "EXPENSES_NTFY_TOPIC"
+  googleClientId <- liftIO $ getEnv "EXPENSES_GOOGLE_CLIENT_ID"
+  googleClientSecret <- liftIO $ getEnv "EXPENSES_GOOGLE_CLIENT_SECRET"
   RawServerOptions{port, appDir, runCron, demoMode, user, isVerbose} <- liftIO parseRawServerOptions
 
   appDir <- liftIO $ Dir.canonicalizePath appDir
@@ -63,6 +69,7 @@ mkServerOptions = do
     dbPath = appDir </> "expenses.db"
     eventLogPath = appDir </> "eventlog.jsonl"
     configPath = appDir </> "config.yaml"
+    statePath = appDir </> "state.yaml"
     logsDir = appDir </> "logs"
 
   liftIO $ Dir.createDirectoryIfMissing True logsDir
@@ -77,6 +84,7 @@ mkServerOptions = do
   logInfo_ [i|Demo mode: #{demoMode}|]
   logInfo_ [i|DB path: #{dbPath}|]
   logInfo_ [i|Config: #{configPath}|]
+  logInfo_ [i|State: #{statePath}|]
   logInfo_ [i|Event log path: #{eventLogPath}|]
   logInfo_ [i|Logs: #{logsDir}|]
   logInfo_ [i|Verbose logging: #{isVerbose}|]
@@ -89,6 +97,7 @@ mkServerOptions = do
       , dbPath
       , eventLogPath
       , configPath
+      , statePath
       , runCron
       , demoMode
       , user
@@ -98,6 +107,8 @@ mkServerOptions = do
       , nordigenSecretId = T.pack nordigenSecretId
       , nordigenSecretKey = T.pack nordigenSecretKey
       , ntfyTopic = T.pack ntfyTopic
+      , googleClientId = T.pack googleClientId
+      , googleClientSecret = T.pack googleClientSecret
       }
 
 parseRawServerOptions :: IO RawServerOptions

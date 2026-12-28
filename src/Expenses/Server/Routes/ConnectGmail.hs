@@ -1,0 +1,106 @@
+-- | Starts the OAuth flow that gives the server read-only access to a Gmail account.
+module Expenses.Server.Routes.ConnectGmail (
+  ConnectGmailBody (..),
+  ConnectGmailResponse (..),
+  connectGmailHandler,
+
+  -- * Pending connections
+  PendingConnection (..),
+  takePendingConnection,
+) where
+
+import Config (AppConfig (..), SuggestionsConfig (..))
+import Control.Concurrent.MVar qualified as MVar
+import CustomPrelude
+import Data.Aeson.TH (defaultOptions, deriveFromJSON, deriveToJSON)
+import Data.Map.Strict qualified as Map
+import Effectful
+import Effectful.Reader.Static qualified as R
+import Expenses.Effects
+import Expenses.Effects.NextUUID qualified as NextUUID
+import Expenses.Server.Utils (throwJsonError)
+import GHC.IO (unsafePerformIO)
+import Network.HTTP.Types (renderSimpleQuery)
+import Servant (err400)
+import Types (Admin)
+
+data ConnectGmailBody = ConnectGmailBody
+  { redirect :: Text
+  -- ^ The frontend URL to return to at the end of the flow.
+  }
+  deriving stock (Show, Eq, Generic)
+
+data ConnectGmailResponse = ConnectGmailResponse
+  { link :: Text
+  -- ^ The Google page where the user approves the access.
+  }
+  deriving stock (Show, Eq, Generic)
+
+$( mconcat
+     [ deriveFromJSON defaultOptions ''ConnectGmailBody
+     , deriveToJSON defaultOptions ''ConnectGmailResponse
+     ]
+ )
+
+-- | A connection that waits for the user to approve the access in Google's page.
+data PendingConnection = PendingConnection
+  { email :: Text
+  , redirect :: Text
+  , callbackUrl :: Text
+  -- ^ Google requires the same URL in the authorization request and in the token request.
+  }
+  deriving stock (Show, Eq)
+
+-- | The pending connections, by the `state` parameter of the authorization request.
+{-# NOINLINE pendingConnectionsVar #-}
+pendingConnectionsVar :: MVar (Map Text PendingConnection)
+pendingConnectionsVar =
+  -- See: https://wiki.haskell.org/index.php?oldid=64612
+  unsafePerformIO $ MVar.newMVar Map.empty
+
+-- | Finds and removes a pending connection, so that each `state` can be used only once.
+takePendingConnection :: (MonadIO m) => Text -> m (Maybe PendingConnection)
+takePendingConnection oauthState =
+  liftIO $ MVar.modifyMVar pendingConnectionsVar \pending ->
+    pure (Map.delete oauthState pending, Map.lookup oauthState pending)
+
+connectGmailHandler ::
+  (NextUUID :> es, Error ServerError :> es, Reader Env :> es, IOE :> es) =>
+  Admin ->
+  Text ->
+  ConnectGmailBody ->
+  Eff es ConnectGmailResponse
+connectGmailHandler _admin email body = do
+  env <- R.ask @Env
+  callbackUrl <-
+    findCallbackUrl env
+      & maybe (throwJsonError @Text err400 [i|Not in `suggestions.gmailAccounts` in the config: #{email}|]) pure
+
+  oauthState <- NextUUID.toText <$> NextUUID.nextRandom
+  let pending = PendingConnection{email, redirect = body.redirect, callbackUrl}
+  liftIO $ MVar.modifyMVar_ pendingConnectionsVar $ pure . Map.insert oauthState pending
+  pure ConnectGmailResponse{link = authorizationUrl env.googleClientId oauthState pending}
+ where
+  findCallbackUrl :: Env -> Maybe Text
+  findCallbackUrl env = do
+    suggestions <- env.config.suggestions
+    guard $ email `elem` suggestions.gmailAccounts
+    pure suggestions.gmailOAuthCallbackUrl
+
+-- | https://developers.google.com/identity/protocols/oauth2/web-server#creatingclient
+authorizationUrl :: Text -> Text -> PendingConnection -> Text
+authorizationUrl clientId oauthState pending =
+  "https://accounts.google.com/o/oauth2/v2/auth" <> decodeUtf8 (renderSimpleQuery True params)
+ where
+  params :: [(ByteString, ByteString)]
+  params =
+    [ ("client_id", encodeUtf8 clientId)
+    , ("redirect_uri", encodeUtf8 pending.callbackUrl)
+    , ("response_type", "code")
+    , ("scope", "https://www.googleapis.com/auth/gmail.readonly")
+    , -- Without `access_type=offline` and `prompt=consent`, Google doesn't always return a refresh token.
+      ("access_type", "offline")
+    , ("prompt", "consent")
+    , ("login_hint", encodeUtf8 pending.email)
+    , ("state", encodeUtf8 oauthState)
+    ]

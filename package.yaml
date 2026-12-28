@@ -195,6 +195,8 @@ tests:
       - filepath
       - temporary
       - http-api-data
+      - http-types
+      - unix
     build-tools:
       - sydtest-discover:sydtest-discover
     ghc-options:

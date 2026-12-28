@@ -569,7 +569,15 @@ Make sure that the code compiles without warnings and that the tests pass after 
    - `toEmail` also decodes ISO-8859-1 / windows-1252 bodies, from the part's `Content-Type`.
    - The Gmail fixtures are hand-written. A call to Google with fake credentials confirmed the
      hosts, the paths, the Bearer header, and the form encoding (both returned 401).
-6. "Connect Gmail" routes and the Accounts page section.
+6. ✅ **Done.** "Connect Gmail" routes and the Accounts page section. The tests use a fake `Gmail`.
+   The flow with a real Google client is not tested yet. Differences from sections 1, 2 and 4:
+   - `SuggestionsConfig` has only `gmailAccounts` and `gmailOAuthCallbackUrl`. Step 7 adds the other
+     fields, and `EXPENSES_CLAUDE_CODE_OAUTH_TOKEN`.
+   - Only `AppM` has the `Gmail` effect. Step 7 adds it to `CronM`.
+   - If the user does not approve the access, Google sends `error` and no `code`. The callback logs
+     the error, and sends the browser back to the frontend.
+   - `resources/dev-app-dir/config.yaml` is a symlink to the prod config. To connect an account in
+     dev, replace the symlink with a copy that has the dev callback URL.
 7. Sync job integration and the `AddSuggestion` event.
 8. Setup documentation. Deploy.
 
@@ -663,5 +671,8 @@ The spike did not test:
   the same way as a description.
 - **Try again for transactions with no match** on the next syncs, for emails that arrive late.
   Approach B or a separate cron job makes this easy.
+- **Keep the prompt logs out of the backups.** The files in `<logsDir>/suggestions/` contain the full
+  text of the emails. `scripts/backup.sh` copies all of `logs/` to Nextcloud, Dropbox and Mega.
+  Exclude `logs/suggestions/` from the backup, or delete old files.
 - **Show the number of pending reviews** in the navbar, or send it in a push notification with the
   `Ntfy` effect.

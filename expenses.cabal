@@ -42,12 +42,15 @@ library
       Expenses.Server.Routes
       Expenses.Server.Routes.AllAccounts
       Expenses.Server.Routes.AllTags
+      Expenses.Server.Routes.ConnectGmail
       Expenses.Server.Routes.GetAvailableDateRange
       Expenses.Server.Routes.GetBudget
+      Expenses.Server.Routes.GetGmailAccounts
       Expenses.Server.Routes.GetReviewTransactions
       Expenses.Server.Routes.GetSyncStatus
       Expenses.Server.Routes.GetTransactionItems
       Expenses.Server.Routes.GetTransactions
+      Expenses.Server.Routes.GmailCallback
       Expenses.Server.Routes.InsertNew
       Expenses.Server.Routes.ModifyTransaction
       Expenses.Server.Routes.RenewRequisition
@@ -56,6 +59,7 @@ library
       Expenses.Server.Routes.Search
       Expenses.Server.Routes.SplitTransactionItems
       Expenses.Server.Utils
+      Expenses.State
       Expenses.Suggestions
       Gmail
       Nordigen
@@ -341,11 +345,13 @@ test-suite test
       Expenses.DatabaseSpec
       Expenses.Effects.ClaudeSpec
       Expenses.GmailSpec
+      Expenses.Server.ConnectGmailSpec
       Expenses.Server.CronJobs.BalanceCheckSpec
       Expenses.Server.GetBudgetSpec
       Expenses.Server.GetReviewTransactionsSpec
       Expenses.Server.GetTransactionsSpec
       Expenses.Server.SplitTransactionItemsSpec
+      Expenses.StateSpec
       Expenses.SuggestionsSpec
       Expenses.Test.Util
       UtilSpec
@@ -425,6 +431,7 @@ test-suite test
     , expenses
     , filepath
     , http-api-data
+    , http-types
     , lens
     , log-base
     , log-effectful
@@ -438,5 +445,6 @@ test-suite test
     , text
     , time
     , universum
+    , unix
     , vector
   default-language: Haskell2010

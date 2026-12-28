@@ -36,7 +36,7 @@ Full-stack expense manager that syncs with bank accounts via the GoCardless Nord
 
 ### Effect System
 
-The application uses `effectful` for effect management. All handlers run in `AppM`, a stack defined in `src/Expenses/Effects.hs`: `NextUUID → Error ServerError → SQLite → Time → EventLog → Nordigen → Ntfy → Reader Env → FileSystem → Concurrent → Log → IOE`.
+The application uses `effectful` for effect management. All handlers run in `AppM`, a stack defined in `src/Expenses/Effects.hs`: `NextUUID → Error ServerError → SQLite → Time → EventLog → Nordigen → Ntfy → Gmail → Reader Env → FileSystem → Concurrent → Log → IOE`.
 
 Each custom effect has its own module under `src/Expenses/Effects/` (EventLog, NextUUID, Nordigen, Ntfy). The SQLite effect comes from the `sqlite-simple-effectful` package. When adding new functionality, prefer adding to an existing effect interface rather than creating new ones.
 
@@ -70,11 +70,12 @@ The database **MUST NOT** use `Int` or similar to model amounts of cents, it mus
 
 ### Configuration
 
-Runtime config is a YAML file loaded from `--app-dir` (default `~/.local/share/expenses-manager/`). The directory also contains `expenses.db` and `eventlog.jsonl`.
+Runtime config is a YAML file loaded from `--app-dir` (default `~/.local/share/expenses-manager/`). The directory also contains `expenses.db`, `eventlog.jsonl`, and `state.yaml` (the Gmail tokens, which are secrets).
 
 For dev, `just run` uses `--app-dir ./resources/dev-app-dir/` (populate it with real data via `just restore-dev-app-dir`). `just run-demo` uses `--app-dir ./resources/test-app-dir/` with `--demo-mode`, which skips real API calls.
 
 Required environment variables for Nordigen sync: `EXPENSES_NORDIGEN_SECRET_ID`, `EXPENSES_NORDIGEN_SECRET_KEY`.
+Required environment variables for "Connect Gmail": `EXPENSES_GOOGLE_CLIENT_ID`, `EXPENSES_GOOGLE_CLIENT_SECRET`.
 Treat these env vars as secrets.
 
 ### Database Migrations

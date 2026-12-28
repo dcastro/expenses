@@ -9,6 +9,7 @@ cabal.project.local
 
 resources/test-app-dir/logs/
 resources/test-app-dir/eventlog.jsonl
+resources/test-app-dir/state.yaml*
 
 # nix artifacts
 result

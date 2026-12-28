@@ -13,6 +13,7 @@ module Expenses.Effects (
   EventLog,
   Nordigen,
   Ntfy,
+  Gmail,
   Reader,
   Env (..),
   FileSystem,
@@ -42,6 +43,8 @@ import Effectful.Time (Time)
 import Effectful.Time qualified as Time
 import Expenses.Effects.EventLog (EventLog)
 import Expenses.Effects.EventLog qualified as EventLog
+import Expenses.Effects.Gmail (Gmail, GmailSettings (..))
+import Expenses.Effects.Gmail qualified as Gmail
 import Expenses.Effects.NextUUID (NextUUID)
 import Expenses.Effects.NextUUID qualified as Uuid
 import Expenses.Effects.Nordigen (Nordigen)
@@ -55,7 +58,7 @@ import System.Exit qualified as Exit
 loggerName :: Text
 loggerName = "expenses-server"
 
-type AppM = Eff '[NextUUID, Error ServerError, SQLite, Time, EventLog, Nordigen, Ntfy, Reader Env, FileSystem, Concurrent, Log, IOE]
+type AppM = Eff '[NextUUID, Error ServerError, SQLite, Time, EventLog, Nordigen, Ntfy, Gmail, Reader Env, FileSystem, Concurrent, Log, IOE]
 
 naturalTransformation :: forall a. Bool -> MVar Connection -> Env -> Logger -> AppM a -> Handler a
 naturalTransformation isVerbose conn env logger app = do
@@ -68,6 +71,7 @@ naturalTransformation isVerbose conn env logger app = do
           & EventLog.runEventLog
           & N.runNordigen
           & Ntfy.runNtfy
+          & Gmail.runGmail GmailSettings{clientId = env.googleClientId, clientSecret = env.googleClientSecret}
           & runReader env
           & runFileSystem
           & runConcurrent

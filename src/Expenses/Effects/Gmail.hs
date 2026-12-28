@@ -25,7 +25,6 @@ import Effectful.Dispatch.Dynamic
 import Effectful.TH (makeEffect)
 import GHC.Show (Show (showsPrec), showString)
 import Gmail qualified as G
-import Network.HTTP.Client qualified as Client
 import Network.HTTP.Client.TLS qualified as TLS
 import Network.HTTP.Types (statusCode)
 import Servant.Auth.Client qualified as SA
@@ -84,7 +83,7 @@ pageSize = 100
 
 runGmail :: forall es a. (IOE :> es) => GmailSettings -> Eff (Gmail : es) a -> Eff es a
 runGmail settings action = do
-  manager <- liftIO $ Client.newManager TLS.tlsManagerSettings
+  manager <- liftIO TLS.getGlobalManager
   let
     oauth :: ClientM b -> Eff es b
     oauth = liftIO . (G.runOAuth manager >=> rethrow)
