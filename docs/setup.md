@@ -127,10 +127,10 @@ FAQ:
 just rpi-overwrite-data
 
 # Run this once to setup the demo
-just rpi-setup-demo-service /home/dc/Dropbox/dotfiles/expenses-manager-demo-override.conf
+just rpi-setup-demo-service /home/dc/Dropbox/dotfiles/secrets/expenses-manager-demo-override.conf
 
 # Run this on every deploy
-just rpi-setup-service /home/dc/Dropbox/dotfiles/expenses-manager-override.conf
+just rpi-setup-service /home/dc/Dropbox/dotfiles/secrets/expenses-manager-override.conf
 just rpi-deploy
 ```
 

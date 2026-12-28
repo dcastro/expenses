@@ -14,10 +14,10 @@ import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Effectful
 import Effectful.Log (Log)
-import Expenses.Effects.Gmail (Gmail, RefreshToken)
+import Expenses.Effects.Gmail (AccessToken, Gmail, RefreshToken)
 import Expenses.Effects.Gmail qualified as Gmail
 import Expenses.Email (Email (..))
-import Gmail (GmailMessage (..), MessageHeader (..), MessageList (..), MessagePart (..), MessageRef (..))
+import Gmail (GmailMessage (..), MessageHeader (..), MessageId (..), MessageList (..), MessagePart (..), MessageRef (..))
 import Log (logAttention_)
 import Text.HTML.TagSoup (Tag (..), parseTags)
 
@@ -30,6 +30,7 @@ maxBodyChars = 10_000
 Fetches at most `maxMessages` e-mails, and logs a warning when there are more.
 -}
 fetchEmails ::
+  forall es.
   (Gmail :> es, Log :> es) =>
   -- | The Gmail address.
   Text ->
@@ -49,6 +50,7 @@ fetchEmails account refreshToken query maxMessages = do
  where
   -- Follows the pages until there are no more, or until we have `maxMessages` ids.
   -- Returns the ids, and whether there are more.
+  listIds :: AccessToken -> Maybe Text -> [MessageId] -> Eff es ([MessageId], Bool)
   listIds token pageToken acc = do
     page <- Gmail.listMessages token query pageToken
     let ids = acc <> maybe [] (map (.id)) page.messages
@@ -68,7 +70,7 @@ toEmail :: Text -> GmailMessage -> Email
 toEmail account GmailMessage{id = messageId, payload} =
   Email
     { account
-    , messageId
+    , messageId = messageId.getMessageId
     , from = header "From"
     , subject = header "Subject"
     , date = header "Date"

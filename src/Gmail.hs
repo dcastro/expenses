@@ -45,14 +45,17 @@ data MessageList = MessageList
   deriving anyclass (FromJSON)
 
 newtype MessageRef = MessageRef
-  { id :: Text
+  { id :: MessageId
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (FromJSON)
 
+newtype MessageId = MessageId {getMessageId :: Text}
+  deriving newtype (Eq, Show, FromJSON, ToHttpApiData)
+
 -- | The response of `users.messages.get` with `format=full`. Only the fields we use.
 data GmailMessage = GmailMessage
-  { id :: Text
+  { id :: MessageId
   , payload :: MessagePart
   }
   deriving stock (Eq, Show, Generic)
@@ -135,7 +138,7 @@ data GmailRoutes routes = GmailRoutes
       routes
         :- S.Auth '[JWT] Text
           :> "messages"
-          :> Capture "id" Text
+          :> Capture "id" MessageId
           :> QueryParam' '[Required, Strict] "format" Text
           :> Get '[JSON] GmailMessage
   }
@@ -152,7 +155,7 @@ listMessages :: Token -> Text -> Int -> Maybe Text -> ClientM MessageList
 listMessages token query maxResults pageToken =
   gmailRoutes // (.listMessages) /: token /: query /: maxResults /: pageToken
 
-getMessage :: Token -> Text -> ClientM GmailMessage
+getMessage :: Token -> MessageId -> ClientM GmailMessage
 getMessage token messageId =
   gmailRoutes // (.getMessage) /: token /: messageId /: "full"
 

@@ -69,6 +69,7 @@ default-extensions:
   - TypeAbstractions
   - LinearTypes
   - InstanceSigs
+  - OrPatterns
 
 ghc-options:
   - -Weverything
@@ -197,6 +198,7 @@ tests:
       - http-api-data
       - http-types
       - unix
+      - uuid
     build-tools:
       - sydtest-discover:sydtest-discover
     ghc-options:

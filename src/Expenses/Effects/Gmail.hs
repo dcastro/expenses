@@ -64,7 +64,7 @@ data Gmail :: Effect where
     -- | The page token from the previous page.
     Maybe Text ->
     Gmail m G.MessageList
-  GetMessage :: AccessToken -> Text -> Gmail m G.GmailMessage
+  GetMessage :: AccessToken -> G.MessageId -> Gmail m G.GmailMessage
 
 makeEffect ''Gmail
 
@@ -96,8 +96,8 @@ runGmail settings action = do
       case rsp.refreshToken of
         Just refreshToken -> pure $ RefreshToken refreshToken
         Nothing ->
-          throwM
-            $ GmailError
+          throwM $
+            GmailError
               "Google did not return a refresh token. The authorization request must have `access_type=offline` and `prompt=consent`."
     GetAccessToken refreshToken -> do
       rsp <- oauth $ G.postToken $ refreshTokenForm settings refreshToken

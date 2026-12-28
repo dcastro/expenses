@@ -3,6 +3,7 @@ module Expenses.Server.Routes.GmailCallback where
 
 import CustomPrelude
 import Data.Text qualified as T
+import Data.UUID (UUID)
 import Effectful
 import Effectful.Log
 import Effectful.Reader.Static qualified as R
@@ -20,7 +21,7 @@ gmailCallbackHandler ::
   (Gmail :> es, Time :> es, Log :> es, Error ServerError :> es, Reader Env :> es, IOE :> es) =>
   Admin ->
   -- | `state`
-  Text ->
+  UUID ->
   -- | `code`: present when the user approves the access.
   Maybe Text ->
   -- | `error`: present when the user doesn't approve the access.
@@ -35,7 +36,7 @@ gmailCallbackHandler _admin oauthState mbCode mbError = do
     Just code -> connect pending code
     Nothing -> logAttention_ [i|[Gmail] #{email} was not connected. Google's error: #{fromMaybe "none" mbError}|]
 
-  pure $ addHeader pending.redirect NoContent
+  pure $ addHeader @"Location" pending.redirect NoContent
 
 connect ::
   (Gmail :> es, Time :> es, Log :> es, Error ServerError :> es, Reader Env :> es, IOE :> es) =>

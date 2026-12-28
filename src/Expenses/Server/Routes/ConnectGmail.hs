@@ -14,6 +14,7 @@ import Control.Concurrent.MVar qualified as MVar
 import CustomPrelude
 import Data.Aeson.TH (defaultOptions, deriveFromJSON, deriveToJSON)
 import Data.Map.Strict qualified as Map
+import Data.UUID (UUID)
 import Effectful
 import Effectful.Reader.Static qualified as R
 import Expenses.Effects
@@ -53,13 +54,13 @@ data PendingConnection = PendingConnection
 
 -- | The pending connections, by the `state` parameter of the authorization request.
 {-# NOINLINE pendingConnectionsVar #-}
-pendingConnectionsVar :: MVar (Map Text PendingConnection)
+pendingConnectionsVar :: MVar (Map UUID PendingConnection)
 pendingConnectionsVar =
   -- See: https://wiki.haskell.org/index.php?oldid=64612
   unsafePerformIO $ MVar.newMVar Map.empty
 
 -- | Finds and removes a pending connection, so that each `state` can be used only once.
-takePendingConnection :: (MonadIO m) => Text -> m (Maybe PendingConnection)
+takePendingConnection :: (MonadIO m) => UUID -> m (Maybe PendingConnection)
 takePendingConnection oauthState =
   liftIO $ MVar.modifyMVar pendingConnectionsVar \pending ->
     pure (Map.delete oauthState pending, Map.lookup oauthState pending)
@@ -76,7 +77,7 @@ connectGmailHandler _admin email body = do
     findCallbackUrl env
       & maybe (throwJsonError @Text err400 [i|Not in `suggestions.gmailAccounts` in the config: #{email}|]) pure
 
-  oauthState <- NextUUID.toText <$> NextUUID.nextRandom
+  oauthState <- NextUUID.nextRandom
   let pending = PendingConnection{email, redirect = body.redirect, callbackUrl}
   liftIO $ MVar.modifyMVar_ pendingConnectionsVar $ pure . Map.insert oauthState pending
   pure ConnectGmailResponse{link = authorizationUrl env.googleClientId oauthState pending}
@@ -88,7 +89,7 @@ connectGmailHandler _admin email body = do
     pure suggestions.gmailOAuthCallbackUrl
 
 -- | https://developers.google.com/identity/protocols/oauth2/web-server#creatingclient
-authorizationUrl :: Text -> Text -> PendingConnection -> Text
+authorizationUrl :: Text -> UUID -> PendingConnection -> Text
 authorizationUrl clientId oauthState pending =
   "https://accounts.google.com/o/oauth2/v2/auth" <> decodeUtf8 (renderSimpleQuery True params)
  where
@@ -102,5 +103,5 @@ authorizationUrl clientId oauthState pending =
       ("access_type", "offline")
     , ("prompt", "consent")
     , ("login_hint", encodeUtf8 pending.email)
-    , ("state", encodeUtf8 oauthState)
+    , ("state", encodeUtf8 (NextUUID.toText oauthState))
     ]

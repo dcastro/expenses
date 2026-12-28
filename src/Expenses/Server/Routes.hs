@@ -8,6 +8,7 @@ import Control.Concurrent.MVar qualified as M
 import CustomPrelude
 import Data.List qualified as List
 import Data.Time.Calendar.Month (Month)
+import Data.UUID (UUID)
 import Effectful.Reader.Static qualified as R
 import Effectful.SQLite.Simple (Connection)
 import Effectful.SQLite.Simple qualified as SQL
@@ -147,7 +148,7 @@ data AdminAPI mode = AdminAPI
       mode
         :- "gmail"
           :> "callback"
-          :> RequiredParam "state" Text
+          :> RequiredParam "state" UUID
           :> QueryParam "code" Text
           :> QueryParam "error" Text
           :> Verb 'GET 302 '[JSON] (Headers '[Header "Location" Text] NoContent)

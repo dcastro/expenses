@@ -12,7 +12,8 @@ import Effectful.Log (runLog)
 import Expenses.Effects.Gmail (AccessToken (..), Gmail (..), GmailSettings (..), RefreshToken (..), authCodeForm, refreshTokenForm)
 import Expenses.Email (Email (..))
 import Expenses.Gmail
-import Gmail (GmailMessage (..), MessageList (..), MessagePart (..), MessageRef (..))
+import Expenses.Test.Util ()
+import Gmail (GmailMessage (..), MessageId (..), MessageList (..), MessagePart (..), MessageRef (..))
 import Log (LogLevel (..), LogMessage (..), mkLogger, waitForLogger)
 import Test.Syd (Spec, describe, it, shouldBe)
 import Web.FormUrlEncoded (Form, lookupUnique)
@@ -139,8 +140,8 @@ runFetch maxMessages = do
               pure $ case pageToken of
                 Nothing -> MessageList{messages = Just [MessageRef "m1", MessageRef "m2"], nextPageToken = Just "page-2"}
                 Just _ -> MessageList{messages = Just [MessageRef "m3"], nextPageToken = Nothing}
-            GetMessage _ messageId -> do
-              record [i|get #{messageId}|]
+            GetMessage _ messageId@MessageId{getMessageId} -> do
+              record [i|get #{getMessageId}|]
               pure $ GmailMessage{id = messageId, payload = MessagePart "text/plain" "" [] (Just "SGk") []}
             _ -> error "Unexpected call"
         )

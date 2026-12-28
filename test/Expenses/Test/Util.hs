@@ -18,6 +18,7 @@ import Expenses.NonEmptyText (NonEmptyText)
 import Expenses.NonEmptyText qualified as NET
 import Expenses.Server.Env (Env (..))
 import GHC.MVar qualified as M
+import Gmail (MessageId (..))
 import Servant (ServerError)
 import Types (TagName (..))
 
@@ -32,6 +33,7 @@ deriving newtype instance IsString DoesNotContain
 deriving newtype instance Num IsGTE
 deriving newtype instance Num IsLT
 deriving newtype instance IsString TagName
+deriving newtype instance IsString MessageId
 
 mkTestEnv :: IO Env
 mkTestEnv = do

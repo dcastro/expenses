@@ -7,6 +7,8 @@ import CustomPrelude
 import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Data.Time (UTCTime (..), fromGregorian)
+import Data.UUID (UUID)
+import Data.UUID qualified as UUID
 import Effectful
 import Effectful.Dispatch.Dynamic (interpret)
 import Effectful.Error.Static (runErrorNoCallStack)
@@ -68,7 +70,7 @@ spec = describe "Connect Gmail" do
         [("someone@gmail.com", GmailConnection{refreshToken = RefreshToken "refresh", connectedAt = now})]
 
   it "rejects an unknown `state`" $ withEnv \env -> do
-    result <- run env $ gmailCallbackHandler Config.cronUser "unknown" (Just "good-code") Nothing
+    result <- run env $ gmailCallbackHandler Config.cronUser UUID.nil (Just "good-code") Nothing
     statusOf result `shouldBe` Left 400
 
   it "accepts each `state` only once" $ withEnv \env -> do
@@ -141,8 +143,8 @@ connect email = do
   liftIO $ url `shouldBe` "https://accounts.google.com/o/oauth2/v2/auth"
   pure $ Map.fromList $ parseSimpleQuery $ encodeUtf8 query
 
-connectAndGetState :: Text -> Eff Effects Text
-connectAndGetState email = maybe (error "No `state`") decodeUtf8 . Map.lookup "state" <$> connect email
+connectAndGetState :: Text -> Eff Effects UUID
+connectAndGetState email = fromMaybe (error "No valid `state`") . (UUID.fromASCIIBytes <=< Map.lookup "state") <$> connect email
 
 statusOf :: Either ServerError a -> Either Int ()
 statusOf = bimap (.errHTTPCode) (const ())
