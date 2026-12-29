@@ -18,8 +18,7 @@ APP_SRC="${APP_SRC:-$repo/resources/dev-app-dir}"
 
 mkdir -p "$RUN_DIR/app-dir" "$RUN_DIR/shots"
 if [ ! -f "$RUN_DIR/app-dir/expenses.db" ]; then
-  # `-L`: in the dev dir, config.yaml is a symlink to ../prod/config.yaml.
-  cp -L "$APP_SRC/config.yaml" "$APP_SRC/expenses.db" "$RUN_DIR/app-dir/"
+  cp "$APP_SRC/config.yaml" "$APP_SRC/expenses.db" "$RUN_DIR/app-dir/"
   touch "$RUN_DIR/app-dir/eventlog.jsonl"
   echo "Copied $APP_SRC to $RUN_DIR/app-dir"
 fi

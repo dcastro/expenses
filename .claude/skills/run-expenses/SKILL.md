@@ -131,8 +131,8 @@ stack test --fast
 - **Navbar screenshots just after a click** can show the old tab still half-highlighted, because
   of the Bulma transition. To check the active tab, use
   `eval [...document.querySelectorAll('a.navbar-item.is-active')].map(a => a.innerText)`.
-- **`config.yaml` in the dev dir is a symlink** (`../prod/config.yaml`). `start.sh` copies it with
-  `cp -L`. A plain copy gives a broken link.
+- **`config.yaml` in the dev dir is a generated copy** of `resources/prod/config.yaml`. If the prod
+  config changed, run `just dev-config` before `start.sh`.
 
 ## Troubleshooting
 

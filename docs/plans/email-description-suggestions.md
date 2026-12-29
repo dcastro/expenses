@@ -576,8 +576,8 @@ Make sure that the code compiles without warnings and that the tests pass after 
    - Only `AppM` has the `Gmail` effect. Step 7 adds it to `CronM`.
    - If the user does not approve the access, Google sends `error` and no `code`. The callback logs
      the error, and sends the browser back to the frontend.
-   - `resources/dev-app-dir/config.yaml` is a symlink to the prod config. To connect an account in
-     dev, replace the symlink with a copy that has the dev callback URL.
+   - `resources/dev-app-dir/config.yaml` is a copy of the prod config with the dev callback URL.
+     `just dev-config` makes this copy. `just run` and `just restore-dev-app-dir` run it.
 7. Sync job integration and the `AddSuggestion` event.
 8. Setup documentation. Deploy.
 

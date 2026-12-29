@@ -11,18 +11,27 @@ remote := "192.168.1.244"
 dev-app-dir := "./resources/dev-app-dir"
 demo-app-dir := "./resources/test-app-dir"
 
-restore-dev-app-dir:
+# It must be registered in Google Cloud.
+
+dev-gmail-callback-url := "http://localhost:8081/gmail/callback"
+
+restore-dev-app-dir: && dev-config
     # Clone the db and event log from the Raspberry Pi to be able to test with real data.
     rsync --archive --verbose --progress --partial \
         --exclude 'logs/' \
         --exclude 'state.yaml*' \
         "dc@{{ remote }}:/home/dc/.local/share/expenses-manager/" \
         "{{ dev-app-dir }}/"
-    # Override with the local config
-    rm {{ dev-app-dir }}/config.yaml
-    ln -s ../prod/config.yaml {{ dev-app-dir }}/config.yaml
 
-run *ARGS:
+# Copy the prod config to the dev app dir, with the dev URL for Google's OAuth callback.
+dev-config:
+    # Delete the old file first: if it's a symlink to the prod config, we would write to the prod config.
+    rm -f {{ dev-app-dir }}/config.yaml
+    sed -E 's|^( *gmailOAuthCallbackUrl:).*|\1 {{ dev-gmail-callback-url }}|' ./resources/prod/config.yaml > {{ dev-app-dir }}/config.yaml
+    # Fail if the URL was not replaced.
+    grep -qF 'gmailOAuthCallbackUrl: {{ dev-gmail-callback-url }}' {{ dev-app-dir }}/config.yaml
+
+run *ARGS: dev-config
     watchexec --restart --clear --exts hs,yaml -- \
         stack run expenses-manager-server -- \
         --user test \
