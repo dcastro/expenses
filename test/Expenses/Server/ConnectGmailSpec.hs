@@ -111,6 +111,9 @@ withEnv act =
     let suggestions =
           SuggestionsConfig
             { gmailAccounts = ["someone@gmail.com", "someone.else@gmail.com"]
+            , gmailQuery = ""
+            , lookbackDays = 14
+            , claudeModel = "sonnet"
             , gmailOAuthCallbackUrl = "https://example.com/gmail/callback"
             }
     act env{statePath = dir </> "state.yaml", config = env.config{suggestions = Just suggestions}}

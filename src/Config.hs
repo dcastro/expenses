@@ -48,6 +48,12 @@ data BudgetConfig = BudgetConfig
 data SuggestionsConfig = SuggestionsConfig
   { gmailAccounts :: [Text]
   -- ^ The server reads e-mails only from these accounts.
+  , gmailQuery :: Text
+  -- ^ A Gmail search query, to select the e-mails that can be about a purchase.
+  , lookbackDays :: Int
+  -- ^ The server reads only the e-mails from the last `lookbackDays` days.
+  , claudeModel :: Text
+  -- ^ The value of `claude --model`.
   , gmailOAuthCallbackUrl :: Text
   -- ^ Google sends the OAuth response to this URL. It must be registered in Google Cloud.
   }

@@ -335,6 +335,11 @@ suggestions:
     - sonia.d.c.barbosa@gmail.com
   # Google sends the OAuth response to this URL. It must be registered in Google Cloud.
   gmailOAuthCallbackUrl: https://expenses.diogocastro.com/gmail/callback
+  # The server always adds `newer_than:<lookbackDays>d` to this Gmail search query.
+  gmailQuery: '-category:social -category:promotions'
+  lookbackDays: 14
+  # The value of `claude --model`.
+  claudeModel: sonnet
 
 budget:
   # The budget calculations will include any txs that have one of the tags listed below
