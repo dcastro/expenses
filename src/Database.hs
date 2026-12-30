@@ -634,6 +634,24 @@ updateDetails conn txId idx newDetails = do
       |]
     (newDetails, txId, idx)
 
+{- | Sets the suggested description of *all* the items of a transaction.
+Returns the indexes of these items.
+-}
+setDetailsSuggestion :: (SQLite :> es) => Connection -> Text -> Text -> Eff es [Int]
+setDetailsSuggestion conn txId suggestion = do
+  rows <-
+    SQL.query
+      conn
+      [sql|
+          UPDATE transaction_items
+          SET details_suggestion = ?
+          WHERE transaction_id = ?
+          RETURNING item_index
+        |]
+      (suggestion, txId)
+  -- SQLite does not guarantee the order of the rows from `RETURNING`.
+  pure $ sort $ map (\(Only itemIndex) -> itemIndex) rows
+
 insertTransactionJoinedRow :: (SQLite :> es) => Connection -> TransactionJoinedRow -> Eff es ()
 insertTransactionJoinedRow conn TransactionJoinedRow{transactionId, account, date, desc, totalAmountCents, isExpense, itemIndex, itemAmountCents, tag, details, detailsSuggestion} = do
   SQL.withTransaction conn do

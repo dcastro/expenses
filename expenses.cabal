@@ -345,6 +345,7 @@ test-suite test
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   other-modules:
+      Expenses.Database.SetDetailsSuggestionSpec
       Expenses.DatabaseSpec
       Expenses.Effects.ClaudeSpec
       Expenses.GmailSpec
