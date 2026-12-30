@@ -36,6 +36,7 @@ library
       Expenses.Server.CronJobs
       Expenses.Server.CronJobs.BalanceCheck
       Expenses.Server.CronJobs.Sync
+      Expenses.Server.CronJobs.Sync.Suggestions
       Expenses.Server.Env
       Expenses.Server.EventLog
       Expenses.Server.Options
@@ -352,6 +353,7 @@ test-suite test
       Expenses.GmailSpec
       Expenses.Server.ConnectGmailSpec
       Expenses.Server.CronJobs.BalanceCheckSpec
+      Expenses.Server.CronJobs.Sync.SuggestionsSpec
       Expenses.Server.EventLogSpec
       Expenses.Server.GetBudgetSpec
       Expenses.Server.GetReviewTransactionsSpec
@@ -359,6 +361,7 @@ test-suite test
       Expenses.Server.SplitTransactionItemsSpec
       Expenses.StateSpec
       Expenses.SuggestionsSpec
+      Expenses.Test.Suggestions
       Expenses.Test.Util
       UtilSpec
       Paths_expenses
