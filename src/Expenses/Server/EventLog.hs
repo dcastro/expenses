@@ -24,6 +24,7 @@ data ActionType
   | NewTx NewTx
   | AddItem AddedItem
   | RemoveItem RemovedItem
+  | AddSuggestion AddedSuggestion
 
 data UpdateTag = MkUpdateTag
   { old :: Maybe TagName
@@ -61,6 +62,16 @@ data RemovedItem = MkRemovedItem
   , tag :: Maybe TagName
   , details :: Text
   , isExpense :: Bool
+  }
+
+-- | A suggested description, and the e-mail that it came from.
+data AddedSuggestion = MkAddedSuggestion
+  { suggestion :: Text
+  , emailAccount :: Text
+  , emailId :: Text
+  , emailFrom :: Text
+  , emailSubject :: Text
+  , emailDate :: Text
   }
 
 encoding :: Action %1 -> Encoding
@@ -102,6 +113,23 @@ encoding
         encItem "AddItem" username ts transactionId transactionDesc itemIndex itemAmountCents (Just tag) details isExpense
       RemoveItem (MkRemovedItem{itemAmountCents, tag, details, isExpense}) ->
         encItem "RemoveItem" username ts transactionId transactionDesc itemIndex itemAmountCents tag details isExpense
+      AddSuggestion (MkAddedSuggestion{suggestion, emailAccount, emailId, emailFrom, emailSubject, emailDate}) ->
+        Linear.pairs
+          ( Linear.mconcat
+              [ "ts" .= ts
+              , "user" .= username
+              , "type" .= ("AddSuggestion" :: Text)
+              , "desc" .= transactionDesc
+              , "tx" .= transactionId
+              , "idx" .= itemIndex
+              , "suggestion" .= suggestion
+              , "emailAccount" .= emailAccount
+              , "emailId" .= emailId
+              , "emailFrom" .= emailFrom
+              , "emailSubject" .= emailSubject
+              , "emailDate" .= emailDate
+              ]
+          )
 
 encUpdate ::
   forall oldT newT.
