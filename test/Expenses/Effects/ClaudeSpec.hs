@@ -13,7 +13,7 @@ import Log (LogLevel (..))
 import System.Directory qualified as Dir
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
-import Test.Syd (Spec, describe, expectationFailure, it, shouldBe, shouldSatisfy)
+import Test.Syd (Spec, describe, expectationFailure, it, sequential, shouldBe, shouldSatisfy)
 
 spec :: Spec
 spec = do
@@ -47,7 +47,10 @@ spec = do
         "--tools" : "" : _ -> True
         _ -> False
 
-  describe "runClaude" do
+  -- NOTE: these tests write a script and then run it. They can't run in parallel: if one test starts a process
+  -- while another one is writing its script, the new process inherits the open file, and running the script
+  -- fails with "Text file busy".
+  sequential $ describe "runClaude" do
     it "sends the prompt on stdin, the token in the env, and returns the structured output" do
       withSystemTempDirectory "claude-spec" \tmp -> do
         fixture <- Dir.makeAbsolute "test/fixtures/claude/success.json"
