@@ -354,6 +354,7 @@ test-suite test
       Expenses.Server.ConnectGmailSpec
       Expenses.Server.CronJobs.BalanceCheckSpec
       Expenses.Server.CronJobs.Sync.SuggestionsSpec
+      Expenses.Server.CronJobs.SyncSpec
       Expenses.Server.EventLogSpec
       Expenses.Server.GetBudgetSpec
       Expenses.Server.GetReviewTransactionsSpec

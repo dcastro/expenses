@@ -20,6 +20,7 @@ import Expenses.Effects
 import Expenses.Effects.EventLog qualified as EventLog
 import Expenses.Effects.Nordigen qualified as N
 import Expenses.Linear (liftConsume)
+import Expenses.Server.CronJobs.Sync.Suggestions qualified as Suggestions
 import Expenses.Server.EventLog qualified as EventLog
 import Log
 import Servant.Auth.Client qualified as SA
@@ -29,7 +30,7 @@ import Util qualified
 
 nordigenJob ::
   forall es.
-  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es) =>
+  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, IOE :> es) =>
   Eff es ()
 nordigenJob =
   Eff.handleSync logCronFailure do
@@ -40,20 +41,23 @@ nordigenJob =
     logAttention_ [i|[Cron] Nordigen sync failed: #{displayException err}|]
 
 nordigenJob' ::
-  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es) =>
+  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, IOE :> es) =>
   Eff es ()
 nordigenJob' = do
   logInfo_ "[Cron] Starting Nordigen sync job."
   now <- Time.currentTime
   txRows <- fetchAllAccounts now
   logInfo_ [i|[Cron] Fetched #{length txRows} transactions.|]
-  useConnection \conn -> do
+  newTxRows <- useConnection \conn -> do
     newTxRows <- Db.filterNewTxs conn txRows
     for_ newTxRows \newTx -> do
       Db.insertTransactionJoinedRow conn newTx
       EventLog.appendEvent $ mkEventLogAction Config.cronUser now newTx
     logSyncTime now
     logInfo_ [i|[Cron] Nordigen sync succeeded. Transactions inserted: #{length newTxRows}.|]
+    pure newTxRows
+  -- NOTE: this must be outside of `useConnection`, see `suggestDetails`.
+  Suggestions.suggestDetails newTxRows
 
 fetchAllAccounts ::
   (Reader Env :> es, FileSystem :> es, Nordigen :> es, Log :> es, Time :> es, SQLite :> es) =>

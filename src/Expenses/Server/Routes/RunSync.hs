@@ -9,7 +9,7 @@ import Expenses.Server.CronJobs.Sync qualified as Sync
 import Servant (NoContent (..))
 
 runSyncHandler ::
-  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Log :> es, Time :> es, EventLog :> es, Concurrent :> es, SQLite :> es) =>
+  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, Concurrent :> es, SQLite :> es, IOE :> es) =>
   Eff es NoContent
 runSyncHandler = do
   R.asks @Env (.demoMode) >>= \case
