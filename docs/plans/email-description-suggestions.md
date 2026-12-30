@@ -570,7 +570,7 @@ Make sure that the code compiles without warnings and that the tests pass after 
    - The Gmail fixtures are hand-written. A call to Google with fake credentials confirmed the
      hosts, the paths, the Bearer header, and the form encoding (both returned 401).
 6. ✅ **Done.** "Connect Gmail" routes and the Accounts page section. The tests use a fake `Gmail`.
-   The flow with a real Google client is not tested yet. Differences from sections 1, 2 and 4:
+   A connection with a real Google client works. Differences from sections 1, 2 and 4:
    - `SuggestionsConfig` has only `gmailAccounts` and `gmailOAuthCallbackUrl`. Step 7 adds the other
      fields, and `EXPENSES_CLAUDE_CODE_OAUTH_TOKEN`.
    - Only `AppM` has the `Gmail` effect. Step 7 adds it to `CronM`.
@@ -578,7 +578,11 @@ Make sure that the code compiles without warnings and that the tests pass after 
      the error, and sends the browser back to the frontend.
    - `resources/dev-app-dir/config.yaml` is a copy of the prod config with the dev callback URL.
      `just dev-config` makes this copy. `just run` and `just restore-dev-app-dir` run it.
-7. Sync job integration and the `AddSuggestion` event.
+7. ✅ **Done.** Sync job integration and the `AddSuggestion` event. The tests use a fake `Gmail` and
+   a fake `Claude`. Not tested yet: a sync with real emails, and the token from
+   `claude setup-token`. Differences from section 2:
+   - `setDetailsSuggestion` returns the indexes of the items that it changed, so that the job can
+     append one event for each item.
 8. Setup documentation. Deploy.
 
 ## Spike results
