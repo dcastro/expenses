@@ -56,6 +56,7 @@ library
       Expenses.Server.Routes.ModifyTransaction
       Expenses.Server.Routes.RenewRequisition
       Expenses.Server.Routes.RunBalanceCheck
+      Expenses.Server.Routes.RunSuggestions
       Expenses.Server.Routes.RunSync
       Expenses.Server.Routes.Search
       Expenses.Server.Routes.SplitTransactionItems
@@ -359,6 +360,7 @@ test-suite test
       Expenses.Server.GetBudgetSpec
       Expenses.Server.GetReviewTransactionsSpec
       Expenses.Server.GetTransactionsSpec
+      Expenses.Server.RunSuggestionsSpec
       Expenses.Server.SplitTransactionItemsSpec
       Expenses.StateSpec
       Expenses.SuggestionsSpec

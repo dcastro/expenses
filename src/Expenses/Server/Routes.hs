@@ -34,6 +34,7 @@ import Expenses.Server.Routes.InsertNew qualified as InsertNew
 import Expenses.Server.Routes.ModifyTransaction qualified as ModifyTransaction
 import Expenses.Server.Routes.RenewRequisition qualified as RenewRequisition
 import Expenses.Server.Routes.RunBalanceCheck qualified as RunBalanceCheck
+import Expenses.Server.Routes.RunSuggestions qualified as RunSuggestions
 import Expenses.Server.Routes.RunSync qualified as RunSync
 import Expenses.Server.Routes.Search qualified as Search
 import Expenses.Server.Routes.SplitTransactionItems qualified as SplitTransactionItems
@@ -129,6 +130,7 @@ data AdminAPI mode = AdminAPI
           :> PostNoContent
   , runSync :: mode :- "sync" :> PostNoContent
   , runBalanceCheck :: mode :- "balance-check" :> PostNoContent
+  , runSuggestions :: mode :- "suggestions" :> QueryFlag "overwrite" :> PostNoContent
   , renewRequisition ::
       mode
         :- "institutions"
@@ -313,6 +315,7 @@ mkServer resourcesDir =
           , splitTransactionItems = SplitTransactionItems.splitTransactionItemsHandler admin
           , runSync = RunSync.runSyncHandler
           , runBalanceCheck = RunBalanceCheck.runBalanceCheckHandler
+          , runSuggestions = RunSuggestions.runSuggestionsHandler
           , renewRequisition = RenewRequisition.renewRequisitionHandler admin
           , connectGmail = ConnectGmail.connectGmailHandler admin
           , gmailCallback = GmailCallback.gmailCallbackHandler admin

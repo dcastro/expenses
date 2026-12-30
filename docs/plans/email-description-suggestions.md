@@ -583,6 +583,9 @@ Make sure that the code compiles without warnings and that the tests pass after 
    `claude setup-token`. Differences from section 2:
    - `setDetailsSuggestion` returns the indexes of the items that it changed, so that the job can
      append one event for each item.
+   - `POST /suggestions` (admin) runs only this step, for the transactions from the last
+     `lookbackDays` days. In dev, use `just run-suggestions`. It skips the transactions that already
+     have a suggestion, unless the query has the `overwrite` flag (`POST /suggestions?overwrite`).
 8. Setup documentation. Deploy.
 
 ## Spike results

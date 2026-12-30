@@ -55,7 +55,7 @@ Background jobs live in `src/Expenses/Server/CronJobs/` and are scheduled in `sr
 - **Sync** — syncs transactions from Nordigen, then suggests descriptions for the new transactions (`Sync/Suggestions.hs`: reads the recent emails with the `Gmail` effect, and asks Claude with the `Claude` effect); schedule from `cronSchedule` in the config.
 - **BalanceCheck** — fetches the balance of each account with `notifyBalance: true` (under `institutions > accounts` in the config) and sends a push notification (via ntfy.sh, through the `Ntfy` effect) with one line per account; schedule from `pushNotifications.cronSchedule`.
 
-Cron jobs run in `CronM` (see `runCronM` in `src/Expenses/Effects.hs`). Admin routes exist to trigger them manually (e.g. `RunSync`, `RunBalanceCheck`).
+Cron jobs run in `CronM` (see `runCronM` in `src/Expenses/Effects.hs`). Admin routes exist to trigger them manually (e.g. `RunSync`, `RunBalanceCheck`, and `RunSuggestions` for the suggestions step only).
 
 ### Currency Amounts — Important Invariant
 

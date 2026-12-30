@@ -39,6 +39,11 @@ run *ARGS: dev-config
         --app-dir {{ dev-app-dir }} \
         {{ ARGS }}
 
+# Suggest descriptions for the recent transactions, without a sync. The server must be running (`just run`).
+# By default, it skips the transactions that already have a suggestion. To include them: `just run-suggestions '?overwrite'`
+run-suggestions query="":
+    curl -v -X POST "http://localhost:8081/suggestions{{ query }}"
+
 run-demo *ARGS:
     watchexec --restart --clear --exts hs,yaml -- \
         stack run expenses-manager-server -- \
@@ -209,6 +214,9 @@ rpi-overwrite-data:
 
 rpi-sync:
     curl -v -X POST "http://{{ remote }}:8082/sync" -H "Cf-Access-Authenticated-User-Email: diogo.filipe.acastro@gmail.com"
+
+rpi-suggestions query="":
+    curl -v -X POST "http://{{ remote }}:8082/suggestions{{ query }}" -H "Cf-Access-Authenticated-User-Email: diogo.filipe.acastro@gmail.com"
 
 rpi-push-notifications:
     curl -v -X POST "http://{{ remote }}:8082/balance-check" -H "Cf-Access-Authenticated-User-Email: diogo.filipe.acastro@gmail.com"

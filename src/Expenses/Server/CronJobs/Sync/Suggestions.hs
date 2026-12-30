@@ -39,10 +39,10 @@ import Types (toFE)
 maxEmailsPerAccount :: Int
 maxEmailsPerAccount = 200
 
-{- | Asks Claude for a description of each new transaction, based on the user's e-mails,
+{- | Asks Claude for a description of each transaction, based on the user's e-mails,
 and stores the answers as suggestions.
 
-It never throws: the transactions are already in the db, so a failure here must not fail the sync job.
+It never throws: in the sync job, the new transactions are already in the db, so a failure here must not fail the job.
 
 NOTE: don't call this inside `useConnection`. Claude can take minutes to answer,
 and all the other requests would have to wait for the db connection.
@@ -52,19 +52,19 @@ suggestDetails ::
   (Reader Env :> es, FileSystem :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, IOE :> es) =>
   [Db.TransactionJoinedRow] ->
   Eff es ()
-suggestDetails newTxs =
+suggestDetails txs =
   Eff.handleSync logFailure do
     config <- asks @Env (.config)
     whenJust config.suggestions \suggestionsConfig ->
-      unless (null newTxs) do
+      unless (null txs) do
         emails <- fetchAllEmails suggestionsConfig
         if null emails
           then logInfo_ "[Suggestions] There are no e-mails."
           else do
-            suggestions <- askForSuggestions suggestionsConfig.claudeModel (map toSuggestionTx newTxs) emails
+            suggestions <- askForSuggestions suggestionsConfig.claudeModel (map toSuggestionTx txs) emails
             for_ suggestions $ saveSuggestion descriptions
             logInfo_
-              [i|[Suggestions] Done. Transactions: #{length newTxs}. E-mails: #{length emails}. Suggestions: #{length suggestions}.|]
+              [i|[Suggestions] Done. Transactions: #{length txs}. E-mails: #{length emails}. Suggestions: #{length suggestions}.|]
  where
   logFailure :: SomeException -> Eff es ()
   logFailure err =
@@ -72,7 +72,7 @@ suggestDetails newTxs =
 
   -- The bank's description of each transaction, by transaction ID.
   descriptions :: Map Text Text
-  descriptions = Map.fromList $ map (\tx -> (tx.transactionId, tx.desc)) newTxs
+  descriptions = Map.fromList $ map (\tx -> (tx.transactionId, tx.desc)) txs
 
 toSuggestionTx :: Db.TransactionJoinedRow -> SuggestionTx
 toSuggestionTx tx =
