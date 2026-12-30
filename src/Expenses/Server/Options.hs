@@ -51,6 +51,10 @@ data ServerOptions = ServerOptions
   , ntfyTopic :: Text
   , googleClientId :: Text
   , googleClientSecret :: Text
+  , claudeOAuthToken :: Text
+  -- ^ The output of `claude setup-token`.
+  , claudeWorkDir :: FilePath
+  -- ^ The working directory of the `claude` process. See `Expenses.Effects.Claude`.
   }
   deriving stock (Show, Generic)
 
@@ -61,6 +65,7 @@ mkServerOptions = do
   ntfyTopic <- liftIO $ getEnv "EXPENSES_NTFY_TOPIC"
   googleClientId <- liftIO $ getEnv "EXPENSES_GOOGLE_CLIENT_ID"
   googleClientSecret <- liftIO $ getEnv "EXPENSES_GOOGLE_CLIENT_SECRET"
+  claudeOAuthToken <- liftIO $ getEnv "EXPENSES_CLAUDE_CODE_OAUTH_TOKEN"
   RawServerOptions{port, appDir, runCron, demoMode, user, isVerbose} <- liftIO parseRawServerOptions
 
   appDir <- liftIO $ Dir.canonicalizePath appDir
@@ -71,6 +76,7 @@ mkServerOptions = do
     configPath = appDir </> "config.yaml"
     statePath = appDir </> "state.yaml"
     logsDir = appDir </> "logs"
+    claudeWorkDir = appDir </> "claude-workdir"
 
   liftIO $ Dir.createDirectoryIfMissing True logsDir
 
@@ -109,6 +115,8 @@ mkServerOptions = do
       , ntfyTopic = T.pack ntfyTopic
       , googleClientId = T.pack googleClientId
       , googleClientSecret = T.pack googleClientSecret
+      , claudeOAuthToken = T.pack claudeOAuthToken
+      , claudeWorkDir
       }
 
 parseRawServerOptions :: IO RawServerOptions

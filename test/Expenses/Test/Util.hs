@@ -48,6 +48,8 @@ mkTestEnv = do
       , ntfyTopic = ""
       , googleClientId = "google-client-id"
       , googleClientSecret = ""
+      , claudeOAuthToken = ""
+      , claudeWorkDir = "/dev/null"
       , statePath = "/dev/null"
       , config
       }

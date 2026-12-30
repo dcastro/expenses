@@ -198,9 +198,9 @@ main = do
           }
 
   mkEnv :: (MonadIO m) => ServerOptions -> m Env
-  mkEnv ServerOptions{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, googleClientId, googleClientSecret, configPath, statePath} = do
+  mkEnv ServerOptions{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, googleClientId, googleClientSecret, claudeOAuthToken, claudeWorkDir, configPath, statePath} = do
     config <- Config.loadAppConfig configPath
-    pure Env{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, googleClientId, googleClientSecret, statePath, config}
+    pure Env{eventLogPath, logsDir, demoMode, nordigenSecretId, nordigenSecretKey, ntfyTopic, googleClientId, googleClientSecret, claudeOAuthToken, claudeWorkDir, statePath, config}
 
   mkDbConn :: (MonadIO m, MonadLog m) => ServerOptions -> Logger -> m (MVar Connection)
   mkDbConn ServerOptions{dbPath, isVerbose} logger = do

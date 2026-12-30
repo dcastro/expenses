@@ -13,6 +13,8 @@ data Env = Env
   , ntfyTopic :: Text
   , googleClientId :: Text
   , googleClientSecret :: Text
+  , claudeOAuthToken :: Text
+  , claudeWorkDir :: FilePath
   , statePath :: FilePath
   , config :: AppConfig
   }
