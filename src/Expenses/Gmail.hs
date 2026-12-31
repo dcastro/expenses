@@ -1,6 +1,8 @@
 -- | Fetches e-mails with the `Gmail` effect, and converts them to plain text.
 module Expenses.Gmail (
   fetchEmails,
+  RetryPolicy (..),
+  defaultRetryPolicy,
   toEmail,
   htmlToText,
   normalizeText,
@@ -13,25 +15,45 @@ import Data.Char qualified as Char
 import Data.Text qualified as T
 import Data.Text.Encoding qualified as TE
 import Effectful
+import Effectful.Concurrent (Concurrent, threadDelay)
+import Effectful.Exception qualified as Eff
 import Effectful.Log (Log)
-import Expenses.Effects.Gmail (AccessToken, Gmail, RefreshToken)
+import Expenses.Effects.Gmail (AccessToken, Gmail, GmailError (..), RefreshToken)
 import Expenses.Effects.Gmail qualified as Gmail
 import Expenses.Email (Email (..))
 import Gmail (GmailMessage (..), MessageHeader (..), MessageId (..), MessageList (..), MessagePart (..), MessageRef (..))
-import Log (logAttention_)
+import Log (logAttention_, logInfo_)
 import Text.HTML.TagSoup (Tag (..), parseTags)
 
 -- | E-mails' bodies are cut to this length, so that a long e-mail doesn't take up the whole prompt.
 maxBodyChars :: Int
 maxBodyChars = 10_000
 
+-- | What to do when we exceed Gmail's rate limit.
+data RetryPolicy = RetryPolicy
+  { maxRetries :: Int
+  -- ^ The maximum number of retries for each request.
+  , delaySeconds :: Int
+  -- ^ How long to wait before each retry.
+  }
+
+{- | Gmail's limit is 6000 "quota units" per user per minute, and reading an e-mail costs 60 units,
+i.e. we can read about 100 e-mails per minute. So we wait for one minute.
+
+https://developers.google.com/workspace/gmail/api/guides/quotas
+-}
+defaultRetryPolicy :: RetryPolicy
+defaultRetryPolicy = RetryPolicy{maxRetries = 3, delaySeconds = 60}
+
 {- | Fetches the e-mails that match a Gmail search query, newest first.
 
 Fetches at most `maxMessages` e-mails, and logs a warning when there are more.
+If it can't read one of the e-mails, it stops, logs a warning, and returns the e-mails that it already read.
 -}
 fetchEmails ::
   forall es.
-  (Gmail :> es, Log :> es) =>
+  (Gmail :> es, Concurrent :> es, Log :> es) =>
+  RetryPolicy ->
   -- | The Gmail address.
   Text ->
   RefreshToken ->
@@ -40,19 +62,44 @@ fetchEmails ::
   -- | The maximum number of e-mails.
   Int ->
   Eff es [Email]
-fetchEmails account refreshToken query maxMessages = do
+fetchEmails RetryPolicy{maxRetries, delaySeconds} account refreshToken query maxMessages = do
   token <- Gmail.getAccessToken refreshToken
   (messageIds, hasMore) <- listIds token Nothing []
   when hasMore do
     logAttention_ [i|[Gmail] More than #{maxMessages} e-mails in #{account} match '#{query}'. Only the newest #{maxMessages} are used.|]
-  forM messageIds \messageId ->
-    Gmail.getMessage token messageId <&> toEmail account
+  readEmails token (length messageIds) messageIds []
  where
+  -- `acc` has the e-mails that we already read, in reverse order.
+  readEmails :: AccessToken -> Int -> [MessageId] -> [Email] -> Eff es [Email]
+  readEmails token total messageIds acc =
+    case messageIds of
+      [] -> pure $ reverse acc
+      messageId : rest ->
+        Eff.trySync (withRetries $ Gmail.getMessage token messageId) >>= \case
+          Right message -> readEmails token total rest (toEmail account message : acc)
+          Left err -> do
+            logAttention_ [i|[Gmail] Read only #{length acc} of the #{total} e-mails of #{account}: #{displayException err}|]
+            pure $ reverse acc
+
+  -- Runs a request again, after a delay, when it exceeds the rate limit.
+  withRetries :: forall a. Eff es a -> Eff es a
+  withRetries request = go maxRetries
+   where
+    go :: Int -> Eff es a
+    go retriesLeft =
+      Eff.try request >>= \case
+        Right a -> pure a
+        Left (GmailRateLimitError _) | retriesLeft > 0 -> do
+          logInfo_ [i|[Gmail] Exceeded the rate limit for #{account}. Trying again in #{delaySeconds} seconds.|]
+          threadDelay $ delaySeconds * 1_000_000
+          go (retriesLeft - 1)
+        Left err -> throwM err
+
   -- Follows the pages until there are no more, or until we have `maxMessages` ids.
   -- Returns the ids, and whether there are more.
   listIds :: AccessToken -> Maybe Text -> [MessageId] -> Eff es ([MessageId], Bool)
   listIds token pageToken acc = do
-    page <- Gmail.listMessages token query pageToken
+    page <- withRetries $ Gmail.listMessages token query pageToken
     let ids = acc <> maybe [] (map (.id)) page.messages
     if
       | length ids > maxMessages -> pure (take maxMessages ids, True)

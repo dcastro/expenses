@@ -19,7 +19,7 @@ It includes the transactions that already have details.
 Like in the sync job, failures are only logged.
 -}
 runSuggestionsHandler ::
-  (Reader Env :> es, FileSystem :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, Error ServerError :> es, IOE :> es) =>
+  (Reader Env :> es, FileSystem :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, Concurrent :> es, Error ServerError :> es, IOE :> es) =>
   {- | `overwrite`: whether to include the transactions that already have a suggestion.
   A new suggestion replaces the old one.
   -}

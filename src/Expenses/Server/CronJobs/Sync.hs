@@ -30,7 +30,7 @@ import Util qualified
 
 nordigenJob ::
   forall es.
-  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, IOE :> es) =>
+  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, Concurrent :> es, IOE :> es) =>
   Eff es ()
 nordigenJob =
   Eff.handleSync logCronFailure do
@@ -41,7 +41,7 @@ nordigenJob =
     logAttention_ [i|[Cron] Nordigen sync failed: #{displayException err}|]
 
 nordigenJob' ::
-  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, IOE :> es) =>
+  (Reader Env :> es, FileSystem :> es, Nordigen :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, Concurrent :> es, IOE :> es) =>
   Eff es ()
 nordigenJob' = do
   logInfo_ "[Cron] Starting Nordigen sync job."

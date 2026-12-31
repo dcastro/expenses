@@ -5,11 +5,14 @@ module Expenses.GmailSpec where
 
 import CustomPrelude
 import Data.Aeson (FromJSON, eitherDecodeFileStrict)
+import Data.ByteString.Lazy qualified as BSL
+import Data.Map.Strict qualified as Map
 import Data.Text qualified as T
 import Effectful
+import Effectful.Concurrent (runConcurrent)
 import Effectful.Dispatch.Dynamic (interpret)
 import Effectful.Log (runLog)
-import Expenses.Effects.Gmail (AccessToken (..), Gmail (..), GmailSettings (..), RefreshToken (..), authCodeForm, refreshTokenForm)
+import Expenses.Effects.Gmail (AccessToken (..), Gmail (..), GmailError (..), GmailSettings (..), RefreshToken (..), authCodeForm, isRateLimitError, refreshTokenForm)
 import Expenses.Email (Email (..))
 import Expenses.Gmail
 import Expenses.Test.Util ()
@@ -97,6 +100,43 @@ spec = do
       calls `shouldBe` ["token", "list Nothing", "get m1", "get m2"]
       logs `shouldBe` ["[Gmail] More than 2 e-mails in someone@gmail.com match 'newer_than:14d'. Only the newest 2 are used."]
 
+    describe "when a request exceeds the rate limit" do
+      let
+        rateLimit = GmailRateLimitError "Quota exceeded"
+        waiting = "[Gmail] Exceeded the rate limit for someone@gmail.com. Trying again in 0 seconds."
+
+      it "tries the same request again" do
+        (emails, calls, logs) <- runFetchWithErrors [("list Nothing", [rateLimit]), ("get m2", [rateLimit, rateLimit])] 10
+        map (.messageId) emails `shouldBe` ["m1", "m2", "m3"]
+        calls
+          `shouldBe` ["token", "list Nothing", "list Nothing", "list Just \"page-2\"", "get m1", "get m2", "get m2", "get m2", "get m3"]
+        logs `shouldBe` [waiting, waiting, waiting]
+
+      it "stops after the maximum number of retries, and returns the e-mails that it already read" do
+        (emails, calls, logs) <- runFetchWithErrors [("get m2", replicate 3 rateLimit)] 10
+        map (.messageId) emails `shouldBe` ["m1"]
+        drop 3 calls `shouldBe` ["get m1", "get m2", "get m2", "get m2"]
+        logs
+          `shouldBe` [ waiting
+                     , waiting
+                     , "[Gmail] Read only 1 of the 3 e-mails of someone@gmail.com: GmailRateLimitError \"Quota exceeded\""
+                     ]
+
+    it "does not try again after other errors" do
+      (emails, calls, _) <- runFetchWithErrors [("get m2", [GmailError "Not found"])] 10
+      map (.messageId) emails `shouldBe` ["m1"]
+      drop 3 calls `shouldBe` ["get m1", "get m2"]
+
+  describe "isRateLimitError" do
+    it "recognizes Gmail's rate limit errors" do
+      body <- BSL.readFile "test/fixtures/gmail/rate-limit.json"
+      isRateLimitError 403 body `shouldBe` True
+      isRateLimitError 429 "" `shouldBe` True
+
+    it "ignores other errors with the status 403" do
+      isRateLimitError 403 "{\"error\": {\"errors\": [{\"reason\": \"insufficientPermissions\"}]}}" `shouldBe` False
+      isRateLimitError 403 "Forbidden" `shouldBe` False
+
   describe "token forms" do
     let settings = GmailSettings{clientId = "client-id", clientSecret = "client-secret"}
     it "exchanges an authorization code" do
@@ -124,13 +164,27 @@ fixture name =
 Returns the e-mails, the calls to `Gmail`, and the log messages.
 -}
 runFetch :: Int -> IO ([Email], [Text], [Text])
-runFetch maxMessages = do
+runFetch = runFetchWithErrors []
+
+{- | Like `runFetch`, but some calls fail. Each call throws its errors, one for each try, and then it succeeds.
+It retries each request at most 2 times, without a delay.
+-}
+runFetchWithErrors :: [(Text, [GmailError])] -> Int -> IO ([Email], [Text], [Text])
+runFetchWithErrors errors maxMessages = do
+  errorsRef <- newIORef $ Map.fromList errors
   calls <- newIORef []
   logs <- newIORef []
   logger <- mkLogger "test" \msg -> modifyIORef' logs (<> [msg.lmMessage])
-  let record call = liftIO $ modifyIORef' calls (<> [call])
+  let
+    record :: (MonadIO m) => Text -> m ()
+    record call = liftIO do
+      modifyIORef' calls (<> [call])
+      Map.lookup call <$> readIORef errorsRef >>= \case
+        Just (err : rest) -> modifyIORef' errorsRef (Map.insert call rest) >> throwM err
+        Just [] -> pass
+        Nothing -> pass
   emails <-
-    fetchEmails "someone@gmail.com" (RefreshToken "refresh") "newer_than:14d" maxMessages
+    fetchEmails RetryPolicy{maxRetries = 2, delaySeconds = 0} "someone@gmail.com" (RefreshToken "refresh") "newer_than:14d" maxMessages
       & interpret
         ( \_ -> \case
             GetAccessToken (RefreshToken "refresh") -> record "token" $> AccessToken "access"
@@ -145,6 +199,7 @@ runFetch maxMessages = do
               pure $ GmailMessage{id = messageId, payload = MessagePart "text/plain" "" [] (Just "SGk") []}
             _ -> error "Unexpected call"
         )
+      & runConcurrent
       & runLog "test" logger LogInfo
       & runEff
   -- The logger writes the messages in another thread.

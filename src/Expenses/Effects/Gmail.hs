@@ -13,11 +13,14 @@ module Expenses.Effects.Gmail (
   AccessToken (..),
   GmailError (..),
   runGmail,
+  isRateLimitError,
   authCodeForm,
   refreshTokenForm,
 ) where
 
 import CustomPrelude
+import Data.Aeson (Value, decode, withObject, (.:))
+import Data.Aeson.Types (Parser, parseMaybe)
 import Data.ByteString.Lazy qualified as BSL
 import Data.Text qualified as T
 import Effectful
@@ -73,7 +76,10 @@ data GmailSettings = GmailSettings
   , clientSecret :: Text
   }
 
-newtype GmailError = GmailError Text
+data GmailError
+  = -- | We sent too many requests. The same request can succeed later.
+    GmailRateLimitError Text
+  | GmailError Text
   deriving stock (Show)
   deriving anyclass (Exception)
 
@@ -124,10 +130,30 @@ runGmail settings action = do
         host = baseUrlHost baseUrl
         status = statusCode rsp.responseStatusCode
         body = T.take 2000 $ decodeUtf8 @Text $ BSL.toStrict rsp.responseBody
-      throwM $ GmailError [i|Request to #{host} #{path} failed with status #{status}: #{body}|]
+        mkError = if isRateLimitError status rsp.responseBody then GmailRateLimitError else GmailError
+      throwM $ mkError [i|Request to #{host} #{path} failed with status #{status}: #{body}|]
     Left (DecodeFailure err _) -> throwM $ GmailError [i|Failed to decode Google's response: #{err}|]
     Left (ConnectionError err) -> throwM $ GmailError [i|Failed to connect to Google: #{displayException err}|]
     Left err -> throwM $ GmailError [i|Request to Google failed: #{T.take 2000 (show err)}|]
+
+{- | Whether a failed request exceeded one of Gmail's rate limits, given the response's status and body.
+
+Gmail uses the status 403 for rate limits, but also for other errors, e.g. when the token has no access.
+
+https://developers.google.com/workspace/gmail/api/guides/handle-errors
+-}
+isRateLimitError :: Int -> LByteString -> Bool
+isRateLimitError status body =
+  status == 429 || (status == 403 && any (`elem` ["rateLimitExceeded", "userRateLimitExceeded"]) reasons)
+ where
+  reasons :: [Text]
+  reasons = fromMaybe [] $ parseMaybe parseReasons =<< decode body
+
+  parseReasons :: Value -> Parser [Text]
+  parseReasons = withObject "response" \o -> do
+    err <- o .: "error"
+    errors <- err .: "errors"
+    traverse (.: "reason") errors
 
 authCodeForm :: GmailSettings -> Text -> Text -> Form
 authCodeForm settings redirectUri code =

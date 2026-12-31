@@ -207,6 +207,9 @@ data Email = Email
 - Collapse whitespace. Cut the body to a maximum length (for example 10 000 characters).
 - Read a maximum number of messages for each account (for example 200). Log a warning when the
   server reaches this limit.
+- Gmail lets us read approximately 100 emails per minute for each user (6000 quota units per minute,
+  60 units for each email). When Gmail returns a rate limit error, wait for one minute, and try the
+  same request again. If an email still fails, use the emails that the server already read.
 
 New dependencies: `tagsoup`, `base64`.
 

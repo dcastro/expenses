@@ -27,7 +27,7 @@ import Expenses.Effects
 import Expenses.Effects.Claude (ClaudeRequest (..), askClaude)
 import Expenses.Effects.EventLog qualified as EventLog
 import Expenses.Email (Email (..), emailId)
-import Expenses.Gmail (fetchEmails)
+import Expenses.Gmail (defaultRetryPolicy, fetchEmails)
 import Expenses.Server.EventLog qualified as EventLog
 import Expenses.State (AppState (..), GmailConnection (..), loadState)
 import Expenses.Suggestions
@@ -49,7 +49,7 @@ and all the other requests would have to wait for the db connection.
 -}
 suggestDetails ::
   forall es.
-  (Reader Env :> es, FileSystem :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, IOE :> es) =>
+  (Reader Env :> es, FileSystem :> es, Gmail :> es, Claude :> es, Log :> es, Time :> es, EventLog :> es, SQLite :> es, Concurrent :> es, IOE :> es) =>
   [Db.TransactionJoinedRow] ->
   Eff es ()
 suggestDetails txs =
@@ -86,7 +86,7 @@ toSuggestionTx tx =
 
 -- | Fetches the recent e-mails from all the connected accounts. If one account fails, it continues with the others.
 fetchAllEmails ::
-  (Reader Env :> es, Gmail :> es, Log :> es, IOE :> es) =>
+  (Reader Env :> es, Gmail :> es, Concurrent :> es, Log :> es, IOE :> es) =>
   SuggestionsConfig ->
   Eff es [Email]
 fetchAllEmails SuggestionsConfig{gmailAccounts, gmailQuery, lookbackDays} = do
@@ -98,7 +98,7 @@ fetchAllEmails SuggestionsConfig{gmailAccounts, gmailQuery, lookbackDays} = do
         logAttention_ [i|[Suggestions] Skipping #{account}: it is not connected. Connect it on the Accounts page.|]
         pure []
       Just GmailConnection{refreshToken} ->
-        fetchEmails account refreshToken query maxEmailsPerAccount
+        fetchEmails defaultRetryPolicy account refreshToken query maxEmailsPerAccount
           `Eff.catchSync` \err -> do
             logAttention_ [i|[Suggestions] Failed to fetch the e-mails of #{account}: #{displayException err}|]
             pure []
