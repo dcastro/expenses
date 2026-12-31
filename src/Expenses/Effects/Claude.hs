@@ -13,6 +13,7 @@ module Expenses.Effects.Claude (
   ClaudeSettings (..),
   ClaudeError (..),
   CliOutput (..),
+  Quota (..),
   runClaude,
   claudeArgs,
   claudeEnv,
@@ -20,12 +21,15 @@ module Expenses.Effects.Claude (
 ) where
 
 import CustomPrelude
-import Data.Aeson (Value (..), eitherDecode)
+import Data.Aeson (Object, Value (..), decode, (.:))
 import Data.Aeson.Encode.Pretty qualified as J
 import Data.Aeson.KeyMap qualified as KM
 import Data.Aeson.Text qualified as J
+import Data.Aeson.Types (Parser, parseMaybe)
 import Data.ByteString.Lazy qualified as BSL
 import Data.Text qualified as T
+import Data.Time (UTCTime)
+import Data.Time.Clock.POSIX (posixSecondsToUTCTime)
 import Effectful
 import Effectful.Dispatch.Dynamic
 import Effectful.Log (Log)
@@ -67,11 +71,21 @@ newtype ClaudeError = ClaudeError Text
   deriving stock (Show)
   deriving anyclass (Exception)
 
--- | The parts of `claude -p --output-format json`'s output that we use.
+-- | How much of one of the subscription's usage limits is used.
+data Quota = Quota
+  { utilization :: Double
+  -- ^ From 0 to 1.
+  , resetsAt :: UTCTime
+  }
+  deriving stock (Show, Eq)
+
+-- | The parts of `claude`'s output that we use.
 data CliOutput = CliOutput
   { structuredOutput :: Value
   , durationMs :: Maybe Value
   , usage :: Maybe Value
+  , fiveHourQuota :: Maybe Quota
+  -- ^ NOTE: Claude Code's docs don't describe this part of the output, so it can be missing in other versions.
   }
   deriving stock (Show, Eq)
 
@@ -119,18 +133,24 @@ runClaude settings = interpret \_ -> \case
       Just (P.ExitSuccess, stdout, _) ->
         case parseCliOutput stdout of
           Left err -> throwM $ ClaudeError err
-          Right CliOutput{structuredOutput, durationMs, usage} -> do
+          Right CliOutput{structuredOutput, durationMs, usage, fiveHourQuota} -> do
             logInfo_ [i|[Claude] Done. Duration (ms): #{renderMaybe durationMs}. Usage: #{renderMaybe usage}|]
+            logInfo_ [i|[Claude] Used #{maybe "an unknown part" renderQuota fiveHourQuota} of the 5-hour quota.|]
             pure structuredOutput
  where
   cut :: LByteString -> Text
   cut = T.take 2000 . decodeUtf8 . BSL.toStrict
+
+  renderQuota :: Quota -> Text
+  renderQuota Quota{utilization, resetsAt} =
+    [i|#{round @Double @Int (utilization * 100)}% (resets at #{resetsAt})|]
 
   renderMaybe :: Maybe Value -> Text
   renderMaybe = maybe "?" (toStrict . J.encodeToLazyText)
 
 {- | The CLI arguments.
 
+  * `--output-format stream-json`: unlike `json`, it includes the subscription's quota. It requires `--verbose`.
   * `--tools ""`: Claude gets no tools. An e-mail can try to give Claude instructions (prompt injection).
     Without tools, the worst outcome is a bad suggestion, which the user must approve anyway.
   * `--setting-sources ""`, `--strict-mcp-config`, `--no-session-persistence`: ignore the machine's
@@ -142,7 +162,8 @@ claudeArgs request =
   , "--model"
   , toString request.model
   , "--output-format"
-  , "json"
+  , "stream-json"
+  , "--verbose"
   , "--json-schema"
   , toString $ decodeUtf8 @Text $ BSL.toStrict $ J.encodePretty' J.defConfig{J.confIndent = J.Spaces 0} request.jsonSchema
   , "--system-prompt"
@@ -175,23 +196,40 @@ claudeEnv oauthToken env =
     , "DISABLE_AUTOUPDATER"
     ]
 
--- | Parses the stdout of `claude -p --output-format json --json-schema ...`.
+{- | Parses the stdout of `claude -p --output-format stream-json --verbose --json-schema ...`.
+
+There is one JSON object ("event") per line. The last one has the type "result".
+-}
 parseCliOutput :: LByteString -> Either Text CliOutput
 parseCliOutput stdout =
-  case eitherDecode @Value stdout of
-    Left err -> Left [i|Failed to decode the output of `claude`: #{err}|]
-    Right (Object o)
-      | KM.lookup "is_error" o == Just (Bool True) ->
-          Left [i|`claude` returned an error: #{maybe "?" (toStrict . J.encodeToLazyText) (KM.lookup "result" o)}|]
+  case lastEvent "result" of
+    Nothing -> Left "The output of `claude` has no `result` event."
+    Just result
+      | KM.lookup "is_error" result == Just (Bool True) ->
+          Left [i|`claude` returned an error: #{maybe "?" (toStrict . J.encodeToLazyText) (KM.lookup "result" result)}|]
       | otherwise ->
-          case KM.lookup "structured_output" o of
+          case KM.lookup "structured_output" result of
             Nothing -> Left "The output of `claude` has no `structured_output`."
             Just Null -> Left "The output of `claude` has no `structured_output`."
             Just structuredOutput ->
               Right
                 CliOutput
                   { structuredOutput
-                  , durationMs = KM.lookup "duration_ms" o
-                  , usage = KM.lookup "usage" o
+                  , durationMs = KM.lookup "duration_ms" result
+                  , usage = KM.lookup "usage" result
+                  , fiveHourQuota = parseMaybe parseQuota =<< lastEvent "rate_limit_event"
                   }
-    Right _ -> Left "The output of `claude` is not a JSON object."
+ where
+  events :: [Object]
+  events = mapMaybe decode $ BSL.split (fromIntegral $ ord '\n') stdout
+
+  lastEvent :: Text -> Maybe Object
+  lastEvent eventType =
+    safeHead $ reverse $ filter (\event -> KM.lookup "type" event == Just (String eventType)) events
+
+  parseQuota :: Object -> Parser Quota
+  parseQuota event = do
+    fiveHour <- event .: "rate_limit_info" >>= (.: "unifiedWindows") >>= (.: "five_hour")
+    utilization <- fiveHour .: "utilization"
+    resetsAt <- posixSecondsToUTCTime <$> fiveHour .: "resetsAt"
+    pure Quota{utilization, resetsAt}

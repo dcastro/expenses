@@ -29,7 +29,7 @@ spec = do
 
   describe "Matches" do
     it "decodes the structured output from the spike" do
-      structuredOutput <- Util.readStructuredOutput "test/fixtures/claude/success.json"
+      structuredOutput <- Util.readStructuredOutput "test/fixtures/claude/success.jsonl"
       toEither (fromJSON @Matches structuredOutput)
         `shouldBe` Right
           ( Matches

@@ -72,10 +72,10 @@ mkTestConfig :: IO AppConfig
 mkTestConfig = do
   Config.loadAppConfig "./resources/test-app-dir/config.yaml"
 
--- | Reads the `structured_output` field of a `claude -p --output-format json` fixture.
+-- | Reads the `structured_output` field of a `claude -p --output-format stream-json` fixture. It is in the last line.
 readStructuredOutput :: FilePath -> IO J.Value
 readStructuredOutput path = do
   bs <- BSL.readFile path
-  case J.eitherDecode bs of
-    Right (J.Object o) | Just v <- KM.lookup "structured_output" o -> pure v
+  case J.decode =<< safeHead (reverse $ filter (not . BSL.null) $ BSL.split 10 bs) of
+    Just (J.Object o) | Just v <- KM.lookup "structured_output" o -> pure v
     _ -> error [i|No `structured_output` in #{path}|]

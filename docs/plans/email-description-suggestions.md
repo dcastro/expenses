@@ -279,7 +279,7 @@ Start `claude` from the `PATH` with `typed-process` (new dependency):
 ```bash
 claude -p \
   --model <model> \
-  --output-format json \
+  --output-format stream-json --verbose \
   --json-schema '<schema>' \
   --system-prompt '<system prompt>' \
   --tools "" \
@@ -306,6 +306,8 @@ claude -p \
 - Decode stdout. If `is_error` is `true`, throw. Return the `structured_output` field (the spike
   confirmed this name). The `result` field contains the same JSON as a string.
 - Log the duration and the usage from the output.
+- Log how much of the 5-hour quota is used. Only `stream-json` has this data (in the
+  `rate_limit_event` line), and it is not in the documentation of Claude Code, so it is optional.
 
 `--tools ""` gives Claude no tools. An email can contain text that tries to give instructions to
 Claude (prompt injection). Without tools, the worst result is a bad suggestion, and the user must

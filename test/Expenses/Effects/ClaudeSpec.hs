@@ -5,6 +5,7 @@ import Data.Aeson (Value, object, (.=))
 import Data.ByteString.Lazy qualified as BSL
 import Data.Text qualified as T
 import Data.Text.IO qualified as TIO
+import Data.Time (UTCTime (..), fromGregorian)
 import Effectful
 import Effectful.Log (runLog)
 import Expenses.Effects.Claude
@@ -19,12 +20,21 @@ spec :: Spec
 spec = do
   describe "parseCliOutput" do
     it "returns the structured output" do
-      fixture <- BSL.readFile "test/fixtures/claude/success.json"
-      expected <- Util.readStructuredOutput "test/fixtures/claude/success.json"
+      fixture <- BSL.readFile "test/fixtures/claude/success.jsonl"
+      expected <- Util.readStructuredOutput "test/fixtures/claude/success.jsonl"
       (parseCliOutput fixture <&> (.structuredOutput)) `shouldBe` Right expected
 
+    it "returns how much of the 5-hour quota is used" do
+      fixture <- BSL.readFile "test/fixtures/claude/success.jsonl"
+      (parseCliOutput fixture <&> (.fiveHourQuota))
+        `shouldBe` Right (Just Quota{utilization = 0.12, resetsAt = UTCTime (fromGregorian 2026 12 31) (20 * 3600 + 10 * 60)})
+
+    it "succeeds when there is no quota" do
+      let stdout = "{\"type\": \"result\", \"is_error\": false, \"structured_output\": {}}\n"
+      (parseCliOutput stdout <&> (.fiveHourQuota)) `shouldBe` Right Nothing
+
     it "returns the error message when `is_error` is true" do
-      fixture <- BSL.readFile "test/fixtures/claude/invalid-token.json"
+      fixture <- BSL.readFile "test/fixtures/claude/invalid-token.jsonl"
       parseCliOutput fixture
         `shouldBe` Left "`claude` returned an error: \"Failed to authenticate. API Error: 401 Invalid bearer token\""
 
@@ -53,7 +63,7 @@ spec = do
   sequential $ describe "runClaude" do
     it "sends the prompt on stdin, the token in the env, and returns the structured output" do
       withSystemTempDirectory "claude-spec" \tmp -> do
-        fixture <- Dir.makeAbsolute "test/fixtures/claude/success.json"
+        fixture <- Dir.makeAbsolute "test/fixtures/claude/success.jsonl"
         exe <- writeFakeClaude tmp [i|cat > "#{tmp}/stdin.txt"; printf '%s' "$CLAUDE_CODE_OAUTH_TOKEN" > "#{tmp}/token.txt"; pwd > "#{tmp}/pwd.txt"; cat "#{fixture}"|]
         result <- ask' (settings exe tmp 10)
 
@@ -65,7 +75,7 @@ spec = do
 
     it "throws with the reason from stdout when `claude` fails" do
       withSystemTempDirectory "claude-spec" \tmp -> do
-        fixture <- Dir.makeAbsolute "test/fixtures/claude/invalid-token.json"
+        fixture <- Dir.makeAbsolute "test/fixtures/claude/invalid-token.jsonl"
         exe <- writeFakeClaude tmp [i|cat > /dev/null; cat "#{fixture}"; exit 1|]
         result <- ask' (settings exe tmp 10)
         case result of
