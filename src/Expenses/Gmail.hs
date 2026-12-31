@@ -192,6 +192,7 @@ htmlToText = T.concat . go . parseTags
 {- | Makes the text shorter, without changing its meaning:
   * replaces non-breaking spaces with spaces, and removes invisible characters
     (e.g. the zero-width characters that some e-mails use to hide their preview text),
+  * removes the URLs,
   * collapses whitespace in each line,
   * collapses consecutive empty lines, and removes empty lines at the start and end.
 -}
@@ -200,6 +201,7 @@ normalizeText text =
   text
     & T.map (\c -> if c == '\xA0' then ' ' else c)
     & T.filter (not . isInvisible)
+    & removeUrls
     & T.lines
     & map (T.unwords . T.words)
     & collapseEmptyLines
@@ -217,3 +219,30 @@ normalizeText text =
       [] -> []
 
   dropWhileEnd p = reverse . dropWhile p . reverse
+
+{- | Removes the URLs, and the brackets or quotes around them.
+
+Many e-mails have long tracking URLs. They can be almost half of the text, and they don't help Claude.
+-}
+removeUrls :: Text -> Text
+removeUrls = T.concat . go
+ where
+  go :: Text -> [Text]
+  go text
+    | T.null match = [before]
+    | any (`T.isPrefixOf` match) ["http://", "https://"] =
+        let (before', after') = dropBrackets before (T.dropWhile isUrlChar match)
+         in before' : " " : go after'
+    | otherwise = before : T.take 4 match : go (T.drop 4 match)
+   where
+    (before, match) = T.breakOn "http" text
+
+  isUrlChar :: Char -> Bool
+  isUrlChar c = not (Char.isSpace c) && c `notElem` ['<', '>', '[', ']', ')', '"']
+
+  dropBrackets :: Text -> Text -> (Text, Text)
+  dropBrackets before after = fromMaybe (before, after) do
+    (before', open) <- T.unsnoc before
+    (close, after') <- T.uncons after
+    guard $ (open, close) `elem` [('<', '>'), ('(', ')'), ('[', ']'), ('"', '"')]
+    pure (before', after')

@@ -78,6 +78,33 @@ spec = do
       email <- toEmail "someone@gmail.com" <$> fixture "long"
       T.length email.body `shouldBe` maxBodyChars
 
+  describe "normalizeText" do
+    it "removes the URLs, and the brackets around them" do
+      normalizeText
+        ( T.unlines
+            [ "Acompanhe a encomenda (https://example.com/track?id=1&u=a%20b) hoje"
+            , "Loja<https://example.com/a>Conta"
+            , "[http://example.com/logo.png] Pijama"
+            , "https://example.com/pijama"
+            , "44,99 €"
+            , "Total https://example.com/total 50,98 €"
+            , "(ver https://example.com/help)"
+            ]
+        )
+        `shouldBe` T.intercalate
+          "\n"
+          [ "Acompanhe a encomenda hoje"
+          , "Loja Conta"
+          , "Pijama"
+          , ""
+          , "44,99 €"
+          , "Total 50,98 €"
+          , "(ver )"
+          ]
+
+    it "keeps text that only looks like a URL" do
+      normalizeText "Livro: http explicado (2.ª edição)" `shouldBe` "Livro: http explicado (2.ª edição)"
+
   describe "MessageList" do
     it "decodes a page" do
       page <- fixture @MessageList "list-page"

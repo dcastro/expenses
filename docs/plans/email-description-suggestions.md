@@ -204,6 +204,7 @@ data Email = Email
 - Walk `payload.parts` recursively. Use the first `text/plain` part. If there is no `text/plain`
   part, use the first `text/html` part, and remove the tags with `tagsoup`.
 - The part data is base64url. Decode it with the `base64` package.
+- Remove the URLs. Many emails have long tracking URLs, which were 40% of the first real prompt.
 - Collapse whitespace. Cut the body to a maximum length (for example 10 000 characters).
 - Read a maximum number of messages for each account (for example 200). Log a warning when the
   server reaches this limit.
