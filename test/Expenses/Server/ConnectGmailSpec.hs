@@ -113,6 +113,7 @@ withEnv act =
             { gmailAccounts = ["someone@gmail.com", "someone.else@gmail.com"]
             , gmailQuery = ""
             , lookbackDays = 14
+            , maxEmailsPerAccount = 200
             , claudeModel = "sonnet"
             , gmailOAuthCallbackUrl = "https://example.com/gmail/callback"
             }

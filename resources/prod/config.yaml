@@ -338,6 +338,8 @@ suggestions:
   # The server always adds `newer_than:<lookbackDays>d` to this Gmail search query.
   gmailQuery: '-category:social -category:promotions'
   lookbackDays: 14
+  # The server reads only the newest e-mails from each account. Gmail lets us read approximately 100 e-mails per minute.
+  maxEmailsPerAccount: 200
   # The value of `claude --model`.
   claudeModel: sonnet
 

@@ -85,6 +85,8 @@ suggestions:
   # The server always adds `newer_than:<lookbackDays>d` to this Gmail query.
   gmailQuery: '-category:social -category:promotions'
   lookbackDays: 14
+  # The server reads only the newest emails from each account.
+  maxEmailsPerAccount: 200
   # Google sends the OAuth response to this URL. It must be registered in Google Cloud.
   gmailOAuthCallbackUrl: https://expenses.diogocastro.com/gmail/callback
   # The value of `claude --model`.
@@ -206,8 +208,8 @@ data Email = Email
 - The part data is base64url. Decode it with the `base64` package.
 - Remove the URLs. Many emails have long tracking URLs, which were 40% of the first real prompt.
 - Collapse whitespace. Cut the body to a maximum length (for example 10 000 characters).
-- Read a maximum number of messages for each account (for example 200). Log a warning when the
-  server reaches this limit.
+- Read a maximum number of messages for each account (`maxEmailsPerAccount` in the config). Log a
+  warning when the server reaches this limit.
 - Gmail lets us read approximately 100 emails per minute for each user (6000 quota units per minute,
   60 units for each email). When Gmail returns a rate limit error, wait for one minute, and try the
   same request again. If an email still fails, use the emails that the server already read.
@@ -594,9 +596,9 @@ Make sure that the code compiles without warnings and that the tests pass after 
    - `POST /suggestions` (admin) runs only this step, for the transactions from the last
      `lookbackDays` days. In dev, use `just run-suggestions`. It skips the transactions that already
      have a suggestion, unless the query has the `overwrite` flag (`POST /suggestions?overwrite`).
-     These optional parameters help to find old purchases, without reaching the maximum of 200
-     emails: `lookbackDays` (replaces the value from the config), `emailFilter` (a Gmail search, added
-     to `gmailQuery`), and `txDescriptionFilter` (a part of the bank's description). Example:
+     These optional parameters help to find old purchases, without reaching `maxEmailsPerAccount`:
+     `lookbackDays` (replaces the value from the config), `emailFilter` (a Gmail search, added to
+     `gmailQuery`), and `txDescriptionFilter` (a part of the bank's description). Example:
      `just rpi-suggestions '?lookbackDays=93&emailFilter=from:amazon&txDescriptionFilter=amazon'`
 8. Setup documentation. Deploy.
 

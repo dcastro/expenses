@@ -35,10 +35,6 @@ import Log
 import System.FilePath ((</>))
 import Types (toFE)
 
--- | The maximum number of e-mails that we read from each Gmail account.
-maxEmailsPerAccount :: Int
-maxEmailsPerAccount = 200
-
 {- | Asks Claude for a description of each transaction, based on the user's e-mails,
 and stores the answers as suggestions.
 
@@ -89,7 +85,7 @@ fetchAllEmails ::
   (Reader Env :> es, Gmail :> es, Concurrent :> es, Log :> es, IOE :> es) =>
   SuggestionsConfig ->
   Eff es [Email]
-fetchAllEmails SuggestionsConfig{gmailAccounts, gmailQuery, lookbackDays} = do
+fetchAllEmails SuggestionsConfig{gmailAccounts, gmailQuery, lookbackDays, maxEmailsPerAccount} = do
   AppState{gmailConnections} <- loadState =<< asks @Env (.statePath)
   let query = T.strip [i|newer_than:#{lookbackDays}d #{gmailQuery}|]
   join <$> forM gmailAccounts \account ->

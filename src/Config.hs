@@ -52,6 +52,8 @@ data SuggestionsConfig = SuggestionsConfig
   -- ^ A Gmail search query, to select the e-mails that can be about a purchase.
   , lookbackDays :: Int
   -- ^ The server reads only the e-mails from the last `lookbackDays` days.
+  , maxEmailsPerAccount :: Int
+  -- ^ The maximum number of e-mails that the server reads from each Gmail account, each time. It reads the newest ones.
   , claudeModel :: Text
   -- ^ The value of `claude --model`.
   , gmailOAuthCallbackUrl :: Text

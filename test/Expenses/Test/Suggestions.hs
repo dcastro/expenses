@@ -46,6 +46,7 @@ withEnv act =
           , gmailOAuthCallbackUrl = ""
           , gmailQuery = "-category:social"
           , lookbackDays = 14
+          , maxEmailsPerAccount = 200
           , claudeModel = "sonnet"
           }
     Dir.createDirectory logsDir

@@ -73,6 +73,11 @@ spec = describe "suggestDetails" do
                  , "[Suggestions] Skipping c@gmail.com: it is not connected. Connect it on the Accounts page."
                  ]
 
+  it "reads at most `maxEmailsPerAccount` e-mails from each account" $ withEnv \env -> do
+    let suggestions = env.config.suggestions <&> \s -> s{maxEmailsPerAccount = 0}
+    (_, logs) <- suggest env{config = env.config{suggestions}} [newTx] \_ -> throwM $ ClaudeError "Unexpected call to Claude"
+    safeHead logs `shouldSatisfy` maybe False (T.isPrefixOf "[Gmail] More than 0 e-mails in a@gmail.com")
+
   it "does not lock the db while Claude works" $ withEnv \env -> do
     conn <- Util.mkInMemoryDbConn
     isLocked <- newIORef Nothing
