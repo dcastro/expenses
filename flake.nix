@@ -131,13 +131,29 @@
         ];
         pkgs = import nixpkgs {
           inherit system overlays;
-          inherit (haskellNix) config;
+          config = haskellNix.config // {
+            # Claude Code is not open source.
+            allowUnfreePredicate = pkg:
+              builtins.elem (nixpkgs.lib.getName pkg) [ "claude-code" ];
+          };
         };
 
-        # Bundle the frontend with the given backend derivation.
-        mkBundle = name: server:
+        # The Claude Code CLI, which the server runs to suggest descriptions.
+        # We run it without tools (see `claudeArgs`), so we remove the programs that only the tools and the sandbox use.
+        # `ripgrep` in particular is slow to cross-compile.
+        mkClaude = targetPkgs:
+          targetPkgs.claude-code.override {
+            ripgrep = null;
+            bubblewrap = null;
+            socat = null;
+          };
+
+        # Bundle the frontend and Claude Code with the given backend derivation.
+        # `targetPkgs` are the packages for the machine that will run the bundle.
+        mkBundle = name: targetPkgs: server:
           pkgs.stdenv.mkDerivation {
             inherit name;
+            nativeBuildInputs = [ targetPkgs.buildPackages.makeShellWrapper ];
             phases = [ "installPhase" ];
             installPhase = ''
               mkdir --parents $out/bin/resources
@@ -145,6 +161,9 @@
               cp -r "${
                 self.packages.${system}.expenses-manager-frontend
               }"/* $out/bin/resources
+              # The server finds `claude` in the `PATH`.
+              wrapProgram $out/bin/expenses-manager-server \
+                --prefix PATH : ${mkClaude targetPkgs}/bin
             '';
           };
 
@@ -192,11 +211,16 @@
             (pkgs.pkgsCross.aarch64-multiplatform-musl.expensesProject.flake
               { }).packages."expenses:exe:expenses-manager-server";
 
-          # Bundles with frontend + backend
+          # Claude Code
+          claude-code-native = mkClaude pkgs;
+          claude-code-rpi = mkClaude pkgs.pkgsCross.aarch64-multiplatform;
+
+          # Bundles with frontend + backend + Claude Code
           expenses-manager-bundle-native =
-            mkBundle "expenses-manager-bundle-native"
+            mkBundle "expenses-manager-bundle-native" pkgs
             self.packages.${system}.expenses-manager-server-native;
           expenses-manager-bundle-rpi = mkBundle "expenses-manager-bundle-rpi"
+            pkgs.pkgsCross.aarch64-multiplatform
             self.packages.${system}.expenses-manager-server-rpi;
         };
 

@@ -35,7 +35,7 @@ suggestion as it is, or approve it and then edit it.
 | Topic | Decision |
 |---|---|
 | Claude access | Your Team seat. Use a token from `claude setup-token`, and give it to the Claude Code CLI (`claude -p`) in the `CLAUDE_CODE_OAUTH_TOKEN` env var. |
-| Claude Code on the RPi | You installed it with the native installer, at `~/.local/bin/claude`. The server finds `claude` in the `PATH`. `just rpi-deploy` runs `claude update`. |
+| Claude Code on the RPi | The Nix bundle contains it (`mkClaude` in `flake.nix`), with the version from `nixpkgs`. A wrapper adds it to the `PATH` of the server. |
 | Token storage | An env var, the same as the Nordigen secrets. You paste the token. |
 | Gmail access | Gmail REST API with OAuth2. A "Connect Gmail" button in the web app. |
 | Gmail accounts | Any number of accounts. The admins connect them on the Accounts page. They are not in the config file. |
@@ -540,15 +540,14 @@ Add a section to `docs/setup.md`.
 
 ### Claude
 
-1. On the RPi, install Claude Code with the native installer. It goes to `~/.local/bin/claude`.
-2. The systemd service does not read `.bashrc`, so its `PATH` does not contain `~/.local/bin`.
-   Add `Environment=PATH=/home/dc/.local/bin:/usr/local/bin:/usr/bin:/bin` to
-   `resources/prod/expenses-manager-rpi.service`.
-3. In `just rpi-deploy`, run `/home/dc/.local/bin/claude update` on the RPi. Use the full path,
-   because a non-interactive SSH session does not read `.bashrc` either.
-4. On the laptop, run `claude setup-token`. Approve in the browser. Copy the token.
-5. On the RPi, set `EXPENSES_CLAUDE_CODE_OAUTH_TOKEN` in the same place as the Nordigen secrets.
-6. When the token expires, do steps 4 and 5 again.
+`just rpi-deploy` also copies Claude Code to the RPi, so there is nothing to install there.
+
+1. On the laptop, run `claude setup-token`. Approve in the browser. Copy the token.
+2. On the RPi, set `EXPENSES_CLAUDE_CODE_OAUTH_TOKEN` in the same place as the Nordigen secrets.
+3. When the token expires, do steps 1 and 2 again.
+
+To update Claude Code, update `nixpkgs` (`nix flake update haskellNix`). `nix build
+.#claude-code-native` builds only Claude Code, to do a check of the new version on the laptop.
 
 ### Google
 
@@ -659,9 +658,9 @@ The spike did not test:
   Then the RPi does not need Claude Code, and there is no memory problem. Payment is for each
   token, separately from the Team plan. Prompt caching and the Batches API (50% cheaper) can
   decrease the cost.
-- **Bundle Claude Code with Nix** instead of the native installer. nixpkgs has `claude-code` (unfree, so set
-  `allowUnfree`). The server then calls it by its Nix store path. The version is pinned, and
-  deployment does not need a manual step. Astrolabe also pins and downloads its own binary.
+- **Install Claude Code with the native installer**, at `~/.local/bin/claude`, and run
+  `claude update` on each deploy. The version is always new, but it is not the version that we
+  tested. It also needs a manual installation, and a `PATH` in the systemd service.
 
 ### Matching
 
