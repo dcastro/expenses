@@ -46,9 +46,7 @@ data BudgetConfig = BudgetConfig
 
 -- | Description suggestions from the user's e-mails. See `docs/plans/email-description-suggestions.md`.
 data SuggestionsConfig = SuggestionsConfig
-  { gmailAccounts :: [Text]
-  -- ^ The server reads e-mails only from these accounts.
-  , gmailQuery :: Text
+  { gmailQuery :: Text
   -- ^ A Gmail search query, to select the e-mails that can be about a purchase.
   , lookbackDays :: Int
   -- ^ The server reads only the e-mails from the last `lookbackDays` days.

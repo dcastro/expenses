@@ -65,13 +65,10 @@ spec = describe "suggestDetails" do
     responses <- traverse (\file -> J.decodeFileStrict @Value (dir </> file)) $ filter ("-response.json" `isSuffixOf`) files
     responses `shouldBe` [Just response]
 
-  it "warns about the accounts that fail or are not connected, and uses the others" $ withEnv \env -> do
+  it "warns about the accounts that fail, and uses the others" $ withEnv \env -> do
     (suggestion, logs) <- suggest env [newTx] \_ -> pure $ mkResponse "tx1" ["Item A"]
     suggestion `shouldBe` Just "Item A"
-    logs
-      `shouldBe` [ "[Suggestions] Failed to fetch the e-mails of b@gmail.com: GmailError \"The token was revoked.\""
-                 , "[Suggestions] Skipping c@gmail.com: it is not connected. Connect it on the Accounts page."
-                 ]
+    logs `shouldBe` ["[Suggestions] Failed to fetch the e-mails of b@gmail.com: GmailError \"The token was revoked.\""]
 
   it "reads at most `maxEmailsPerAccount` e-mails from each account" $ withEnv \env -> do
     let suggestions = env.config.suggestions <&> \s -> s{maxEmailsPerAccount = 0}
@@ -108,10 +105,9 @@ spec = describe "suggestDetails" do
       (_, logs) <- suggest env [] unexpectedCall
       logs `shouldBe` []
 
-    it "when there are no e-mails" $ withEnv \env -> do
-      let suggestions = env.config.suggestions <&> \s -> s{gmailAccounts = ["c@gmail.com"]}
-      (_, logs) <- suggest env{config = env.config{suggestions}} [newTx] unexpectedCall
-      logs `shouldBe` ["[Suggestions] Skipping c@gmail.com: it is not connected. Connect it on the Accounts page."]
+    it "when no Gmail account is connected" $ withEnv \env -> do
+      (_, logs) <- suggest env{statePath = env.statePath <> ".missing"} [newTx] unexpectedCall
+      logs `shouldBe` ["[Suggestions] No Gmail account is connected. Connect one on the Accounts page."]
  where
   -- `suggestDetails` would log this error.
   unexpectedCall :: ClaudeRequest -> IO Value

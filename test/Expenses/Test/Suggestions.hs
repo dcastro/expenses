@@ -30,7 +30,7 @@ import System.IO.Temp (withSystemTempDirectory)
 now :: UTCTime
 now = UTCTime (fromGregorian 2026 11 2) 0
 
-{- | A temporary app dir, where "a@gmail.com" and "b@gmail.com" are connected, and "c@gmail.com" is not.
+{- | A temporary app dir, where "a@gmail.com" and "b@gmail.com" are connected.
 See `runFakeGmail`.
 -}
 withEnv :: (Env -> IO a) -> IO a
@@ -42,8 +42,7 @@ withEnv act =
       logsDir = dir </> "logs"
       suggestions =
         SuggestionsConfig
-          { gmailAccounts = ["a@gmail.com", "b@gmail.com", "c@gmail.com"]
-          , gmailOAuthCallbackUrl = ""
+          { gmailOAuthCallbackUrl = ""
           , gmailQuery = "-category:social"
           , lookbackDays = 14
           , maxEmailsPerAccount = 200

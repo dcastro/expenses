@@ -293,17 +293,23 @@ type RenewRequisitionResponse =
 -- GET /gmail/accounts
 ----------------------------------------------------------------------------
 
+type GetGmailAccountsResponse =
+  { enabled :: Boolean -- Whether the description suggestions are on
+  , accounts :: Array GmailAccount
+  }
+
 type GmailAccount =
   { email :: String
-  , connectedAt :: Maybe JDate
+  , connectedAt :: JDate
   }
 
 ----------------------------------------------------------------------------
--- POST /gmail/accounts/:email/connect
+-- POST /gmail/connect
 ----------------------------------------------------------------------------
 
 type ConnectGmailBody =
   { redirect :: String
+  , email :: Maybe String -- The account to connect again. If it's `Nothing`, Google asks the user to choose an account.
   }
 
 type ConnectGmailResponse =

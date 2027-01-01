@@ -38,7 +38,7 @@ suggestion as it is, or approve it and then edit it.
 | Claude Code on the RPi | You installed it with the native installer, at `~/.local/bin/claude`. The server finds `claude` in the `PATH`. `just rpi-deploy` runs `claude update`. |
 | Token storage | An env var, the same as the Nordigen secrets. You paste the token. |
 | Gmail access | Gmail REST API with OAuth2. A "Connect Gmail" button in the web app. |
-| Gmail accounts | Two personal `@gmail.com` accounts, declared in the config file. |
+| Gmail accounts | Any number of accounts. The admins connect them on the Accounts page. They are not in the config file. |
 | Gmail tokens | A new `state.yaml` file in the app dir. Not in the DB. |
 | Matching | Option A: one Claude call for each sync. It gets all new transactions and all emails. |
 | When | Inside the sync job, after the server inserts the new transactions. If this step fails, the server logs the error and the sync job continues. |
@@ -78,10 +78,6 @@ there, the feature is off. This keeps `resources/test-app-dir/config.yaml` valid
 
 ```yaml
 suggestions:
-  # The server reads emails only from these accounts.
-  gmailAccounts:
-    - someone@gmail.com
-    - someone.else@gmail.com
   # The server always adds `newer_than:<lookbackDays>d` to this Gmail query.
   gmailQuery: '-category:social -category:promotions'
   lookbackDays: 14
@@ -220,24 +216,25 @@ New dependencies: `tagsoup`, `base64`.
 
 This flow is similar to the "Renew requisition" flow for Nordigen.
 
-1. On the Accounts page, the user clicks "Connect" next to a Gmail address.
-2. The frontend calls `POST /gmail/accounts/{email}/connect` with `{ redirect }`. `redirect` is the
-   frontend URL to return to.
-3. The server checks that `email` is in `suggestions.gmailAccounts`. It makes a random `state`
-   value, and keeps `state -> (email, redirect)` in an `MVar` in memory (like
-   `lastSequenceIdVar` in `Ntfy.hs`).
+1. On the Accounts page, the user clicks "Connect a Gmail account", or "Reconnect" next to a
+   connected account.
+2. The frontend calls `POST /gmail/connect` with `{ redirect, email }`. `redirect` is the frontend
+   URL to return to. `email` is the account to connect again, or `null` for a new account.
+3. The server makes a random `state` value, and keeps `state -> redirect` in an `MVar` in memory
+   (like `lastSequenceIdVar` in `Ntfy.hs`).
 4. The server returns the Google authorization URL:
    `https://accounts.google.com/o/oauth2/v2/auth` with `client_id`, `redirect_uri`
    (= `gmailOAuthCallbackUrl`), `response_type=code`,
    `scope=https://www.googleapis.com/auth/gmail.readonly`, `access_type=offline`,
-   `prompt=consent`, `login_hint=<email>`, `state`.
+   and `state`. For a new account, it adds `prompt=select_account consent`, so that Google always
+   asks the user to choose an account. To connect an account again, it adds `prompt=consent` and
+   `login_hint=<email>`.
 5. The frontend sends the browser to that URL. The user approves access.
 6. Google sends the browser to `GET /gmail/callback?code=...&state=...`.
 7. The server:
    1. Finds the `state` in the `MVar`, and removes it. If the state is not there, it returns 400.
    2. Exchanges the code for a refresh token.
-   3. Calls `users/me/profile`. If the address is not the expected address, it returns 400.
-      This prevents a connection to the wrong account.
+   3. Calls `users/me/profile` to get the address of the account that the user chose.
    4. Upserts the connection in `state.yaml`.
    5. Returns `302` with `Location: <redirect>`.
 
@@ -247,16 +244,19 @@ already has the Cloudflare Access cookie.
 `access_type=offline` and `prompt=consent` are necessary. Without them, Google does not always
 return a refresh token.
 
+To disconnect an account, remove it from `gmailConnections` in `state.yaml`. The server reads this
+file each time, so a restart is not necessary.
+
 ### New route modules
 
 | Module | Route | API |
 |---|---|---|
-| `ConnectGmail.hs` | `POST /gmail/accounts/{email}/connect` | admin |
+| `ConnectGmail.hs` | `POST /gmail/connect` | admin |
 | `GmailCallback.hs` | `GET /gmail/callback` | admin |
 | `GetGmailAccounts.hs` | `GET /gmail/accounts` | private |
 
-`GET /gmail/accounts` returns one entry for each configured address:
-`{ email, connectedAt :: Maybe UTCTime }`.
+`GET /gmail/accounts` returns `{ enabled, accounts }`. `enabled` is `false` when the config has no
+`suggestions` section. `accounts` has one entry for each connected account: `{ email, connectedAt }`.
 
 ## 5. Claude effect
 
@@ -408,8 +408,7 @@ that time. Lock the connection only for each short write.
 `suggestDetails`:
 
 1. If `config.suggestions` is `Nothing`, or there are no new transactions, return.
-2. Read the Gmail connections from `state.yaml`. For each configured address with no connection, log a warning and
-   skip it.
+2. Read the Gmail connections from `state.yaml`. If there are none, log a warning.
 3. For each connected account, get the emails. If one account fails, log the error and continue
    with the other accounts (like `fetchAccount`).
 4. If there are no emails, return.
@@ -505,13 +504,15 @@ can show more than one line too.
 
 ### Accounts page
 
-In `App/Accounts.purs`, add an "Email accounts" section. One row for each address from
-`GET /gmail/accounts`:
+In `App/Accounts.purs`, add an "Email accounts" section. Hide it if `enabled` is `false`. It has one
+row for each account from `GET /gmail/accounts`:
 
 - The address.
-- The status: "Connected on <date>" or "Not connected".
-- A button "Connect" (or "Reconnect"). It calls the connect route and sends the browser to the
-  returned link.
+- The status: "Connected on <date>".
+- A button "Reconnect".
+
+Below the rows, add a button "Connect a Gmail account". Both buttons call the connect route and send
+the browser to the returned link.
 
 ## 11. Tests
 
@@ -581,8 +582,8 @@ Make sure that the code compiles without warnings and that the tests pass after 
      hosts, the paths, the Bearer header, and the form encoding (both returned 401).
 6. ✅ **Done.** "Connect Gmail" routes and the Accounts page section. The tests use a fake `Gmail`.
    A connection with a real Google client works. Differences from sections 1, 2 and 4:
-   - `SuggestionsConfig` has only `gmailAccounts` and `gmailOAuthCallbackUrl`. Step 7 adds the other
-     fields, and `EXPENSES_CLAUDE_CODE_OAUTH_TOKEN`.
+   - `SuggestionsConfig` has only `gmailOAuthCallbackUrl`. Step 7 adds the other fields, and
+     `EXPENSES_CLAUDE_CODE_OAUTH_TOKEN`.
    - Only `AppM` has the `Gmail` effect. Step 7 adds it to `CronM`.
    - If the user does not approve the access, Google sends `error` and no `code`. The callback logs
      the error, and sends the browser back to the frontend.

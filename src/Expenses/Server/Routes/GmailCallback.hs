@@ -28,29 +28,26 @@ gmailCallbackHandler ::
   Maybe Text ->
   Eff es (Headers '[Header "Location" Text] NoContent)
 gmailCallbackHandler _admin oauthState mbCode mbError = do
-  pending@PendingConnection{email} <-
+  pending <-
     takePendingConnection oauthState
       >>= maybe (throwJsonError @Text err400 "Unknown `state`. Connect the Gmail account again.") pure
 
   case mbCode of
     Just code -> connect pending code
-    Nothing -> logAttention_ [i|[Gmail] #{email} was not connected. Google's error: #{fromMaybe "none" mbError}|]
+    Nothing -> logAttention_ [i|[Gmail] The account was not connected. Google's error: #{fromMaybe "none" mbError}|]
 
   pure $ addHeader @"Location" pending.redirect NoContent
 
 connect ::
-  (Gmail :> es, Time :> es, Log :> es, Error ServerError :> es, Reader Env :> es, IOE :> es) =>
+  (Gmail :> es, Time :> es, Log :> es, Reader Env :> es, IOE :> es) =>
   PendingConnection ->
   Text ->
   Eff es ()
-connect PendingConnection{email, callbackUrl} code = do
+connect PendingConnection{callbackUrl} code = do
   refreshToken <- Gmail.exchangeAuthCode callbackUrl code
   accessToken <- Gmail.getAccessToken refreshToken
-
-  -- `login_hint` is only a hint: the user can choose a different account in Google's page.
-  actualEmail <- Gmail.getProfileEmail accessToken
-  when (T.toCaseFold actualEmail /= T.toCaseFold email) do
-    throwJsonError @Text err400 [i|Expected the account #{email}, but Google connected #{actualEmail}|]
+  -- The case of a Gmail address is not important. Use lowercase, so that we can't store an account twice.
+  email <- T.toLower <$> Gmail.getProfileEmail accessToken
 
   env <- R.ask @Env
   connectedAt <- Time.currentTime

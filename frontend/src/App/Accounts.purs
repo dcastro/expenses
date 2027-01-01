@@ -7,7 +7,7 @@ import Core.API as API
 import Core.APITypes as API
 import Core.Display (display)
 import Data.Array as Arr
-import Data.Maybe (Maybe(..), fromMaybe, isJust)
+import Data.Maybe (Maybe(..), fromMaybe)
 import Data.Set (Set)
 import Data.Set as Set
 import Effect (Effect)
@@ -33,8 +33,7 @@ type State =
   , institutions :: Array API.InstitutionSyncStatus
   -- Accounts that the user has connected to, but are missing from their config.
   , missingAccounts :: Array API.MissingInstitutionAccounts
-  -- The Gmail accounts in the config. Empty when the description suggestions are off.
-  , gmailAccounts :: Array API.GmailAccount
+  , gmail :: API.GetGmailAccountsResponse
   , loading :: Boolean -- Whether the account statuses are currently being loaded from the server
   , renewing :: Boolean -- Whether a requisition renewal is currently in progress
   , connectingGmail :: Boolean -- Whether we're waiting for the link to Google's authorization page
@@ -46,7 +45,7 @@ type State =
 data Action
   = Initialize
   | RenewRequisition String
-  | ConnectGmail String
+  | ConnectGmail (Maybe String) -- The account to connect again, or `Nothing` to connect a new one
   | SyncNow
   | ToggleError String
 
@@ -57,7 +56,7 @@ component =
         { isAdmin
         , institutions: []
         , missingAccounts: []
-        , gmailAccounts: []
+        , gmail: { enabled: false, accounts: [] }
         , loading: false
         , renewing: false
         , connectingGmail: false
@@ -167,13 +166,27 @@ renderInstitution state institution =
 
 renderGmailAccounts :: forall w. State -> HH.HTML w Action
 renderGmailAccounts state =
-  if Arr.null state.gmailAccounts then
+  if not state.gmail.enabled then
     HH.text ""
   else
     HH.div [ classes' "mt-6" ]
       [ HH.h5 [ classes' "title is-5 has-text-centered" ] [ HH.text "Email accounts" ]
-      , HH.div [ classes' "box" ]
-          $ Arr.intersperse (HH.hr [ classes' "my-2" ]) (state.gmailAccounts <#> renderGmailAccount state)
+      , if Arr.null state.gmail.accounts then
+          HH.p [ classes' "has-text-grey" ] [ HH.text "No Gmail account is connected." ]
+        else
+          HH.div [ classes' "box" ]
+            $ Arr.intersperse (HH.hr [ classes' "my-2" ]) (state.gmail.accounts <#> renderGmailAccount state)
+      , if state.isAdmin then
+          HH.div [ classes' "mt-4" ]
+            [ HH.button
+                [ classes' "button"
+                , HP.disabled (state.connectingGmail || state.renewing || state.syncing)
+                , HE.onClick \_ -> ConnectGmail Nothing
+                ]
+                [ HH.text "Connect a Gmail account" ]
+            ]
+        else
+          HH.text ""
       ]
 
 renderGmailAccount :: forall w. State -> API.GmailAccount -> HH.HTML w Action
@@ -182,19 +195,16 @@ renderGmailAccount state account =
     [ HH.div [ classes' "column" ]
         [ HH.p [ HP.style "overflow-wrap: anywhere" ] [ HH.text account.email ]
         , HH.p [ classes' "is-size-7 has-text-grey" ]
-            [ HH.text case account.connectedAt of
-                Just date -> "Connected on " <> display date
-                Nothing -> "Not connected"
-            ]
+            [ HH.text $ "Connected on " <> display account.connectedAt ]
         ]
     , if state.isAdmin then
         HH.div [ classes' "column is-narrow" ]
           [ HH.button
               [ classes' "button is-small"
               , HP.disabled (state.connectingGmail || state.renewing || state.syncing)
-              , HE.onClick \_ -> ConnectGmail account.email
+              , HE.onClick \_ -> ConnectGmail (Just account.email)
               ]
-              [ HH.text $ if isJust account.connectedAt then "Reconnect" else "Connect" ]
+              [ HH.text "Reconnect" ]
           ]
       else
         HH.text ""
@@ -248,8 +258,8 @@ handleAction = case _ of
   Initialize -> do
     H.modify_ _ { loading = true }
     -- NOTE: load these first. This is fast, and it works also when Nordigen is not available.
-    gmailAccounts <- H.liftAff API.getGmailAccounts
-    H.modify_ _ { gmailAccounts = gmailAccounts }
+    gmail <- H.liftAff API.getGmailAccounts
+    H.modify_ _ { gmail = gmail }
     syncStatus <- H.liftAff API.getSyncAccountStatus
     H.modify_ _ { institutions = syncStatus.institutions, missingAccounts = syncStatus.missingAccounts, loading = false }
 
@@ -262,7 +272,7 @@ handleAction = case _ of
   ConnectGmail email -> do
     H.modify_ _ { connectingGmail = true }
     redirectUrl <- H.liftEffect accountsPageUrl
-    response <- H.liftAff $ API.connectGmail email { redirect: redirectUrl }
+    response <- H.liftAff $ API.connectGmail { redirect: redirectUrl, email }
     H.liftEffect $ HtmlUtils.redirectTo response.link
 
   SyncNow -> do

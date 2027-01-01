@@ -85,19 +85,16 @@ fetchAllEmails ::
   (Reader Env :> es, Gmail :> es, Concurrent :> es, Log :> es, IOE :> es) =>
   SuggestionsConfig ->
   Eff es [Email]
-fetchAllEmails SuggestionsConfig{gmailAccounts, gmailQuery, lookbackDays, maxEmailsPerAccount} = do
+fetchAllEmails SuggestionsConfig{gmailQuery, lookbackDays, maxEmailsPerAccount} = do
   AppState{gmailConnections} <- loadState =<< asks @Env (.statePath)
+  when (Map.null gmailConnections) do
+    logAttention_ "[Suggestions] No Gmail account is connected. Connect one on the Accounts page."
   let query = T.strip [i|newer_than:#{lookbackDays}d #{gmailQuery}|]
-  join <$> forM gmailAccounts \account ->
-    case Map.lookup account gmailConnections of
-      Nothing -> do
-        logAttention_ [i|[Suggestions] Skipping #{account}: it is not connected. Connect it on the Accounts page.|]
+  join <$> forM (Map.toList gmailConnections) \(account, GmailConnection{refreshToken}) ->
+    fetchEmails defaultRetryPolicy account refreshToken query maxEmailsPerAccount
+      `Eff.catchSync` \err -> do
+        logAttention_ [i|[Suggestions] Failed to fetch the e-mails of #{account}: #{displayException err}|]
         pure []
-      Just GmailConnection{refreshToken} ->
-        fetchEmails defaultRetryPolicy account refreshToken query maxEmailsPerAccount
-          `Eff.catchSync` \err -> do
-            logAttention_ [i|[Suggestions] Failed to fetch the e-mails of #{account}: #{displayException err}|]
-            pure []
 
 askForSuggestions ::
   (Reader Env :> es, FileSystem :> es, Claude :> es, Log :> es, Time :> es) =>

@@ -19,7 +19,7 @@ import Expenses.Effects (Env (..), Error, Gmail, Log, NextUUID, Reader, Time)
 import Expenses.Effects.Gmail (AccessToken (..), Gmail (..), RefreshToken (..))
 import Expenses.Effects.NextUUID (runNextUUID)
 import Expenses.Server.Routes.ConnectGmail
-import Expenses.Server.Routes.GetGmailAccounts (GmailAccount (..), getGmailAccountsHandler)
+import Expenses.Server.Routes.GetGmailAccounts (GetGmailAccountsResponse (..), GmailAccount (..), getGmailAccountsHandler)
 import Expenses.Server.Routes.GmailCallback (gmailCallbackHandler)
 import Expenses.State (AppState (..), GmailConnection (..), loadState)
 import Expenses.Test.Util qualified as Util
@@ -33,7 +33,7 @@ import Test.Syd (Spec, describe, expectationFailure, it, shouldBe)
 spec :: Spec
 spec = describe "Connect Gmail" do
   it "links to Google's authorization page" $ withEnv \env -> do
-    params <- run env (connect "someone@gmail.com") >>= expectRight
+    params <- run env (connect Nothing) >>= expectRight
     Map.delete "state" params
       `shouldBe` Map.fromList
         [ ("client_id", "google-client-id")
@@ -41,33 +41,42 @@ spec = describe "Connect Gmail" do
         , ("response_type", "code")
         , ("scope", "https://www.googleapis.com/auth/gmail.readonly")
         , ("access_type", "offline")
-        , ("prompt", "consent")
-        , ("login_hint", "someone@gmail.com")
+        , ("prompt", "select_account consent")
         ]
 
-  it "rejects an account that is not in the config" $ withEnv \env -> do
-    result <- run env (connect "other@gmail.com")
+  it "asks Google for the account that the user wants to connect again" $ withEnv \env -> do
+    params <- run env (connect (Just "someone@gmail.com")) >>= expectRight
+    Map.lookup "login_hint" params `shouldBe` Just "someone@gmail.com"
+    Map.lookup "prompt" params `shouldBe` Just "consent"
+
+  it "fails when the suggestions are off" $ withEnv \env -> do
+    result <- run env{config = env.config{suggestions = Nothing}} (connect Nothing)
     statusOf result `shouldBe` Left 400
 
-  it "rejects all accounts when the suggestions are off" $ withEnv \env -> do
-    result <- run env{config = env.config{suggestions = Nothing}} (connect "someone@gmail.com")
-    statusOf result `shouldBe` Left 400
+  it "tells the frontend when the suggestions are off" $ withEnv \env -> do
+    rsp <- expectRight =<< run env{config = env.config{suggestions = Nothing}} getGmailAccountsHandler
+    rsp `shouldBe` GetGmailAccountsResponse{enabled = False, accounts = []}
 
   it "stores the connection, and returns to the frontend" $ withEnv \env -> do
-    (location, accounts) <-
+    (location, rsp) <-
       expectRight =<< run env do
-        oauthState <- connectAndGetState "someone@gmail.com"
+        oauthState <- connectAndGetState
         rsp <- gmailCallbackHandler Config.cronUser oauthState (Just "good-code") Nothing
         (getHeaders rsp,) <$> getGmailAccountsHandler
     location `shouldBe` [("Location", frontendUrl)]
-    accounts
-      `shouldBe` [ GmailAccount{email = "someone@gmail.com", connectedAt = Just now}
-                 , GmailAccount{email = "someone.else@gmail.com", connectedAt = Nothing}
-                 ]
+    rsp `shouldBe` GetGmailAccountsResponse{enabled = True, accounts = [GmailAccount{email = "someone@gmail.com", connectedAt = now}]}
     st <- loadState env.statePath
     st.gmailConnections
       `shouldBe` Map.fromList
         [("someone@gmail.com", GmailConnection{refreshToken = RefreshToken "refresh", connectedAt = now})]
+
+  it "connects more than one account, and stores each account once" $ withEnv \env -> do
+    void $ expectRight =<< run env do
+      for_ ["good-code", "other-code", "good-code"] \code -> do
+        oauthState <- connectAndGetState
+        gmailCallbackHandler Config.cronUser oauthState (Just code) Nothing
+    st <- loadState env.statePath
+    Map.keys st.gmailConnections `shouldBe` ["someone.else@gmail.com", "someone@gmail.com"]
 
   it "rejects an unknown `state`" $ withEnv \env -> do
     result <- run env $ gmailCallbackHandler Config.cronUser UUID.nil (Just "good-code") Nothing
@@ -75,24 +84,15 @@ spec = describe "Connect Gmail" do
 
   it "accepts each `state` only once" $ withEnv \env -> do
     result <- run env do
-      oauthState <- connectAndGetState "someone@gmail.com"
+      oauthState <- connectAndGetState
       void $ gmailCallbackHandler Config.cronUser oauthState (Just "good-code") Nothing
       gmailCallbackHandler Config.cronUser oauthState (Just "good-code") Nothing
     statusOf result `shouldBe` Left 400
 
-  it "rejects a different account from the one that the user wanted to connect" $ withEnv \env -> do
-    -- The fake Gmail always connects "Someone@gmail.com".
-    result <- run env do
-      oauthState <- connectAndGetState "someone.else@gmail.com"
-      gmailCallbackHandler Config.cronUser oauthState (Just "good-code") Nothing
-    statusOf result `shouldBe` Left 400
-    st <- loadState env.statePath
-    st.gmailConnections `shouldBe` Map.empty
-
   it "returns to the frontend without a connection when the user does not approve" $ withEnv \env -> do
     location <-
       expectRight =<< run env do
-        oauthState <- connectAndGetState "someone@gmail.com"
+        oauthState <- connectAndGetState
         getHeaders <$> gmailCallbackHandler Config.cronUser oauthState Nothing (Just "access_denied")
     location `shouldBe` [("Location", frontendUrl)]
     st <- loadState env.statePath
@@ -110,8 +110,7 @@ withEnv act =
     env <- Util.mkTestEnv
     let suggestions =
           SuggestionsConfig
-            { gmailAccounts = ["someone@gmail.com", "someone.else@gmail.com"]
-            , gmailQuery = ""
+            { gmailQuery = ""
             , lookbackDays = 14
             , maxEmailsPerAccount = 200
             , claudeModel = "sonnet"
@@ -130,6 +129,9 @@ run env act =
           GetAccessToken (RefreshToken "refresh") -> pure $ AccessToken "access"
           -- Google keeps the case that the user chose for the address.
           GetProfileEmail (AccessToken "access") -> pure "Someone@gmail.com"
+          ExchangeAuthCode "https://example.com/gmail/callback" "other-code" -> pure $ RefreshToken "other-refresh"
+          GetAccessToken (RefreshToken "other-refresh") -> pure $ AccessToken "other-access"
+          GetProfileEmail (AccessToken "other-access") -> pure "someone.else@gmail.com"
           _ -> error "Unexpected call"
       )
     & runNextUUID
@@ -140,15 +142,15 @@ run env act =
     & runEff
 
 -- | Starts the flow, and returns the query parameters of the link to Google.
-connect :: Text -> Eff Effects (Map ByteString ByteString)
+connect :: Maybe Text -> Eff Effects (Map ByteString ByteString)
 connect email = do
-  rsp <- connectGmailHandler Config.cronUser email ConnectGmailBody{redirect = frontendUrl}
+  rsp <- connectGmailHandler Config.cronUser ConnectGmailBody{redirect = frontendUrl, email}
   let (url, query) = T.breakOn "?" rsp.link
   liftIO $ url `shouldBe` "https://accounts.google.com/o/oauth2/v2/auth"
   pure $ Map.fromList $ parseSimpleQuery $ encodeUtf8 query
 
-connectAndGetState :: Text -> Eff Effects UUID
-connectAndGetState email = fromMaybe (error "No valid `state`") . (UUID.fromASCIIBytes <=< Map.lookup "state") <$> connect email
+connectAndGetState :: Eff Effects UUID
+connectAndGetState = fromMaybe (error "No valid `state`") . (UUID.fromASCIIBytes <=< Map.lookup "state") <$> connect Nothing
 
 statusOf :: Either ServerError a -> Either Int ()
 statusOf = bimap (.errHTTPCode) (const ())

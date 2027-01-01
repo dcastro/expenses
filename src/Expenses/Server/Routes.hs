@@ -105,7 +105,7 @@ data PrivateAPI mode = PrivateAPI
   , syncStatus :: mode :- "sync-status" :> Get '[JSON] GetSyncStatus.SyncStatusResponse
   , getAvailableDateRange :: mode :- "dates" :> Get '[JSON] DateRange
   , budget :: mode :- "budget" :> RequiredParam "month" Month :> Get '[JSON] GetBudget.BudgetInfo
-  , gmailAccounts :: mode :- "gmail" :> "accounts" :> Get '[JSON] [GetGmailAccounts.GmailAccount]
+  , gmailAccounts :: mode :- "gmail" :> "accounts" :> Get '[JSON] GetGmailAccounts.GetGmailAccountsResponse
   }
   deriving stock (Generic)
 
@@ -148,8 +148,6 @@ data AdminAPI mode = AdminAPI
   , connectGmail ::
       mode
         :- "gmail"
-          :> "accounts"
-          :> Capture "email" Text
           :> "connect"
           :> ReqBody '[JSON] ConnectGmail.ConnectGmailBody
           :> Post '[JSON] ConnectGmail.ConnectGmailResponse

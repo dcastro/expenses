@@ -327,12 +327,8 @@ pushNotifications:
   cronSchedule: '30 9 */5 * *'
   openUrl: http://expenses.diogocastro.com/#/budget
 
-# Description suggestions from e-mails.
+# Description suggestions from e-mails. Connect the Gmail accounts on the Accounts page.
 suggestions:
-  # The server reads e-mails only from these accounts, after you connect them on the Accounts page.
-  gmailAccounts:
-    - diogo.filipe.acastro@gmail.com
-    - sonia.d.c.barbosa@gmail.com
   # Google sends the OAuth response to this URL. It must be registered in Google Cloud.
   gmailOAuthCallbackUrl: https://expenses.diogocastro.com/gmail/callback
   # The server always adds `newer_than:<lookbackDays>d` to this Gmail search query.

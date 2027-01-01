@@ -123,18 +123,18 @@ renewRequisition institutionId payload = do
     <#> statusCodeIs 200
     <#> decodeJson
 
-getGmailAccounts :: Aff (Array GmailAccount)
+getGmailAccounts :: Aff GetGmailAccountsResponse
 getGmailAccounts = do
   baseUrl <- liftEffect HtmlUtils.apiBaseUrl
   get (baseUrl <> "gmail/accounts")
     <#> statusCodeIs 200
     <#> decodeJson
 
-connectGmail :: String -> ConnectGmailBody -> Aff ConnectGmailResponse
-connectGmail email payload = do
+connectGmail :: ConnectGmailBody -> Aff ConnectGmailResponse
+connectGmail payload = do
   baseUrl <- liftEffect HtmlUtils.apiBaseUrl
   let body = RequestBody.json $ J.encodeJson payload
-  post (Just body) (baseUrl <> "gmail/accounts/" <> email <> "/connect")
+  post (Just body) (baseUrl <> "gmail/connect")
     <#> statusCodeIs 200
     <#> decodeJson
 
