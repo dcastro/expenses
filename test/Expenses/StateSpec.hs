@@ -25,6 +25,15 @@ spec = describe "State" do
     st.gmailConnections
       `shouldBe` Map.fromList [("a@gmail.com", connection "token-3"), ("b@gmail.com", connection "token-2")]
 
+  it "deletes a connection" $ withStatePath \path -> do
+    upsertGmailConnection path "a@gmail.com" (connection "token-1")
+    upsertGmailConnection path "b@gmail.com" (connection "token-2")
+    deleteGmailConnection path "a@gmail.com"
+    -- It does nothing if there is no connection.
+    deleteGmailConnection path "c@gmail.com"
+    st <- loadState path
+    st.gmailConnections `shouldBe` Map.fromList [("b@gmail.com", connection "token-2")]
+
   it "writes a file that only the owner can read, and leaves no temporary files" $ withStatePath \path -> do
     upsertGmailConnection path "a@gmail.com" (connection "token-1")
     status <- Posix.getFileStatus path

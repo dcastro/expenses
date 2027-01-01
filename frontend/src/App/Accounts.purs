@@ -36,7 +36,7 @@ type State =
   , gmail :: API.GetGmailAccountsResponse
   , loading :: Boolean -- Whether the account statuses are currently being loaded from the server
   , renewing :: Boolean -- Whether a requisition renewal is currently in progress
-  , connectingGmail :: Boolean -- Whether we're waiting for the link to Google's authorization page
+  , updatingGmail :: Boolean -- Whether we're currently connecting or disconnecting a Gmail account
   , syncing :: Boolean -- Whether we're currently syncing accounts
   -- Set of account IDs for which the sync error details are currently expanded in the UI
   , expandedErrors :: Set String
@@ -46,6 +46,7 @@ data Action
   = Initialize
   | RenewRequisition String
   | ConnectGmail (Maybe String) -- The account to connect again, or `Nothing` to connect a new one
+  | DisconnectGmail String
   | SyncNow
   | ToggleError String
 
@@ -59,7 +60,7 @@ component =
         , gmail: { enabled: false, accounts: [] }
         , loading: false
         , renewing: false
-        , connectingGmail: false
+        , updatingGmail: false
         , syncing: false
         , expandedErrors: Set.empty
         }
@@ -180,7 +181,7 @@ renderGmailAccounts state =
           HH.div [ classes' "mt-4" ]
             [ HH.button
                 [ classes' "button"
-                , HP.disabled (state.connectingGmail || state.renewing || state.syncing)
+                , HP.disabled (state.updatingGmail || state.renewing || state.syncing)
                 , HE.onClick \_ -> ConnectGmail Nothing
                 ]
                 [ HH.text "Connect a Gmail account" ]
@@ -191,7 +192,8 @@ renderGmailAccounts state =
 
 renderGmailAccount :: forall w. State -> API.GmailAccount -> HH.HTML w Action
 renderGmailAccount state account =
-  HH.div [ classes' "columns is-mobile is-vcentered" ]
+  -- NOTE: without `is-mobile`, the buttons go below the address on small screens.
+  HH.div [ classes' "columns is-vcentered" ]
     [ HH.div [ classes' "column" ]
         [ HH.p [ HP.style "overflow-wrap: anywhere" ] [ HH.text account.email ]
         , HH.p [ classes' "is-size-7 has-text-grey" ]
@@ -199,12 +201,20 @@ renderGmailAccount state account =
         ]
     , if state.isAdmin then
         HH.div [ classes' "column is-narrow" ]
-          [ HH.button
-              [ classes' "button is-small"
-              , HP.disabled (state.connectingGmail || state.renewing || state.syncing)
-              , HE.onClick \_ -> ConnectGmail (Just account.email)
+          [ HH.div [ classes' "buttons are-small" ]
+              [ HH.button
+                  [ classes' "button"
+                  , HP.disabled (state.updatingGmail || state.renewing || state.syncing)
+                  , HE.onClick \_ -> ConnectGmail (Just account.email)
+                  ]
+                  [ HH.text "Reconnect" ]
+              , HH.button
+                  [ classes' "button is-danger is-outlined"
+                  , HP.disabled (state.updatingGmail || state.renewing || state.syncing)
+                  , HE.onClick \_ -> DisconnectGmail account.email
+                  ]
+                  [ HH.text "Disconnect" ]
               ]
-              [ HH.text "Reconnect" ]
           ]
       else
         HH.text ""
@@ -270,10 +280,16 @@ handleAction = case _ of
     H.liftEffect $ HtmlUtils.redirectTo response.link
 
   ConnectGmail email -> do
-    H.modify_ _ { connectingGmail = true }
+    H.modify_ _ { updatingGmail = true }
     redirectUrl <- H.liftEffect accountsPageUrl
     response <- H.liftAff $ API.connectGmail { redirect: redirectUrl, email }
     H.liftEffect $ HtmlUtils.redirectTo response.link
+
+  DisconnectGmail email -> do
+    H.modify_ _ { updatingGmail = true }
+    H.liftAff $ API.disconnectGmail email
+    gmail <- H.liftAff API.getGmailAccounts
+    H.modify_ _ { gmail = gmail, updatingGmail = false }
 
   SyncNow -> do
     H.modify_ _ { syncing = true }

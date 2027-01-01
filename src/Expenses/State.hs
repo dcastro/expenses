@@ -8,6 +8,7 @@ module Expenses.State (
   GmailConnection (..),
   loadState,
   upsertGmailConnection,
+  deleteGmailConnection,
 ) where
 
 import Control.Concurrent.MVar qualified as MVar
@@ -64,9 +65,17 @@ loadState path = liftIO do
 
 upsertGmailConnection :: (MonadIO m) => FilePath -> Text -> GmailConnection -> m ()
 upsertGmailConnection path email connection =
+  updateGmailConnections path $ Map.insert email connection
+
+deleteGmailConnection :: (MonadIO m) => FilePath -> Text -> m ()
+deleteGmailConnection path email =
+  updateGmailConnections path $ Map.delete email
+
+updateGmailConnections :: (MonadIO m) => FilePath -> (Map Text GmailConnection -> Map Text GmailConnection) -> m ()
+updateGmailConnections path f =
   liftIO $ MVar.withMVar updateLock \() -> do
     AppState{gmailConnections} <- loadState path
-    writeState path AppState{gmailConnections = Map.insert email connection gmailConnections}
+    writeState path AppState{gmailConnections = f gmailConnections}
 
 {- | Writes to a temporary file and then renames it, so that a crash can't leave a partial file.
 `openBinaryTempFile` creates the file with mode 0600.

@@ -244,14 +244,17 @@ already has the Cloudflare Access cookie.
 `access_type=offline` and `prompt=consent` are necessary. Without them, Google does not always
 return a refresh token.
 
-To disconnect an account, remove it from `gmailConnections` in `state.yaml`. The server reads this
-file each time, so a restart is not necessary.
+To disconnect an account, the user clicks "Disconnect". The server deletes the account from
+`state.yaml`. It does not revoke the token at Google: that would remove the access of all the clients
+in the Google Cloud project, so a "Disconnect" in dev would also disconnect the prod server. To remove
+the access at Google too, use <https://myaccount.google.com/connections>.
 
 ### New route modules
 
 | Module | Route | API |
 |---|---|---|
 | `ConnectGmail.hs` | `POST /gmail/connect` | admin |
+| `DisconnectGmail.hs` | `DELETE /gmail/accounts/{email}` | admin |
 | `GmailCallback.hs` | `GET /gmail/callback` | admin |
 | `GetGmailAccounts.hs` | `GET /gmail/accounts` | private |
 
@@ -509,10 +512,10 @@ row for each account from `GET /gmail/accounts`:
 
 - The address.
 - The status: "Connected on <date>".
-- A button "Reconnect".
+- A button "Reconnect", and a button "Disconnect".
 
-Below the rows, add a button "Connect a Gmail account". Both buttons call the connect route and send
-the browser to the returned link.
+Below the rows, add a button "Connect a Gmail account". This button and "Reconnect" call the connect
+route and send the browser to the returned link.
 
 ## 11. Tests
 

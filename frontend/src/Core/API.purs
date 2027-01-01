@@ -138,6 +138,13 @@ connectGmail payload = do
     <#> statusCodeIs 200
     <#> decodeJson
 
+disconnectGmail :: String -> Aff Unit
+disconnectGmail email = do
+  baseUrl <- liftEffect HtmlUtils.apiBaseUrl
+  _ <- delete (baseUrl <> "gmail/accounts/" <> email)
+    <#> statusCodeIs 204
+  pure unit
+
 triggerSync :: Aff Unit
 triggerSync = do
   baseUrl <- liftEffect HtmlUtils.apiBaseUrl
@@ -180,6 +187,14 @@ post body url =
     , url = url
     , responseFormat = AJ.json
     , content = body
+    }
+
+delete :: URL -> Aff (Either Error (Response J.Json))
+delete url =
+  AW.request AJ.defaultRequest
+    { method = Left DELETE
+    , url = url
+    , responseFormat = AJ.json
     }
 
 statusCodeIs :: forall a. Int -> Either Error (Response a) -> Response a

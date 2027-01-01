@@ -19,6 +19,7 @@ import Expenses.Effects (Env (..), Error, Gmail, Log, NextUUID, Reader, Time)
 import Expenses.Effects.Gmail (AccessToken (..), Gmail (..), RefreshToken (..))
 import Expenses.Effects.NextUUID (runNextUUID)
 import Expenses.Server.Routes.ConnectGmail
+import Expenses.Server.Routes.DisconnectGmail (disconnectGmailHandler)
 import Expenses.Server.Routes.GetGmailAccounts (GetGmailAccountsResponse (..), GmailAccount (..), getGmailAccountsHandler)
 import Expenses.Server.Routes.GmailCallback (gmailCallbackHandler)
 import Expenses.State (AppState (..), GmailConnection (..), loadState)
@@ -77,6 +78,15 @@ spec = describe "Connect Gmail" do
         gmailCallbackHandler Config.cronUser oauthState (Just code) Nothing
     st <- loadState env.statePath
     Map.keys st.gmailConnections `shouldBe` ["someone.else@gmail.com", "someone@gmail.com"]
+
+  it "disconnects an account" $ withEnv \env -> do
+    rsp <-
+      expectRight =<< run env do
+        oauthState <- connectAndGetState
+        void $ gmailCallbackHandler Config.cronUser oauthState (Just "good-code") Nothing
+        void $ disconnectGmailHandler Config.cronUser "someone@gmail.com"
+        getGmailAccountsHandler
+    rsp `shouldBe` GetGmailAccountsResponse{enabled = True, accounts = []}
 
   it "rejects an unknown `state`" $ withEnv \env -> do
     result <- run env $ gmailCallbackHandler Config.cronUser UUID.nil (Just "good-code") Nothing

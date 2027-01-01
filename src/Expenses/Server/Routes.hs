@@ -21,6 +21,7 @@ import Expenses.Server.Options qualified as Opt
 import Expenses.Server.Routes.AllAccounts qualified as AllAccounts
 import Expenses.Server.Routes.AllTags qualified as AllTags
 import Expenses.Server.Routes.ConnectGmail qualified as ConnectGmail
+import Expenses.Server.Routes.DisconnectGmail qualified as DisconnectGmail
 import Expenses.Server.Routes.GetAvailableDateRange (DateRange)
 import Expenses.Server.Routes.GetAvailableDateRange qualified as GetAvailableDateRange
 import Expenses.Server.Routes.GetBudget qualified as GetBudget
@@ -151,6 +152,7 @@ data AdminAPI mode = AdminAPI
           :> "connect"
           :> ReqBody '[JSON] ConnectGmail.ConnectGmailBody
           :> Post '[JSON] ConnectGmail.ConnectGmailResponse
+  , disconnectGmail :: mode :- "gmail" :> "accounts" :> Capture "email" Text :> DeleteNoContent
   , gmailCallback ::
       mode
         :- "gmail"
@@ -201,7 +203,7 @@ main = do
       Just
         dflt
           { Cors.corsRequestHeaders = dflt.corsRequestHeaders <> [hContentType, hAuthorization]
-          , Cors.corsMethods = dflt.corsMethods <> ["PUT"]
+          , Cors.corsMethods = dflt.corsMethods <> ["PUT", "DELETE"]
           }
 
   mkEnv :: (MonadIO m) => ServerOptions -> m Env
@@ -323,6 +325,7 @@ mkServer resourcesDir =
           , runSuggestions = RunSuggestions.runSuggestionsHandler
           , renewRequisition = RenewRequisition.renewRequisitionHandler admin
           , connectGmail = ConnectGmail.connectGmailHandler admin
+          , disconnectGmail = DisconnectGmail.disconnectGmailHandler admin
           , gmailCallback = GmailCallback.gmailCallbackHandler admin
           }
     , health = pure "OK"
