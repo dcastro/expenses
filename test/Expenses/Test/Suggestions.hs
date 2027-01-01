@@ -76,14 +76,18 @@ run env conn claude act = do
   waitForLogger logger
   (result,) <$> readIORef logs
 
--- | "a@gmail.com" has one e-mail, with the ID "m1". All the requests for "b@gmail.com" fail.
+{- | "a@gmail.com" has one recent e-mail, with the ID "m1", and one older e-mail from Amazon, with the ID "m2".
+All the requests for "b@gmail.com" fail.
+-}
 runFakeGmail :: Eff (Gmail ': es) a -> Eff es a
 runFakeGmail = interpret \_ -> \case
   GetAccessToken (RefreshToken "a") -> pure $ AccessToken "a"
   GetAccessToken _ -> throwM $ GmailError "The token was revoked."
   ListMessages (AccessToken "a") "newer_than:14d -category:social" Nothing ->
     pure MessageList{messages = Just [MessageRef "m1"], nextPageToken = Nothing}
-  GetMessage (AccessToken "a") messageId@"m1" ->
+  ListMessages (AccessToken "a") "newer_than:93d -category:social (from:amazon)" Nothing ->
+    pure MessageList{messages = Just [MessageRef "m2"], nextPageToken = Nothing}
+  GetMessage (AccessToken "a") messageId ->
     pure
       GmailMessage
         { id = messageId

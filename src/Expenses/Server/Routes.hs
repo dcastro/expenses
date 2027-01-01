@@ -130,7 +130,14 @@ data AdminAPI mode = AdminAPI
           :> PostNoContent
   , runSync :: mode :- "sync" :> PostNoContent
   , runBalanceCheck :: mode :- "balance-check" :> PostNoContent
-  , runSuggestions :: mode :- "suggestions" :> QueryFlag "overwrite" :> PostNoContent
+  , runSuggestions ::
+      mode
+        :- "suggestions"
+          :> QueryFlag "overwrite"
+          :> QueryParam "lookbackDays" Natural
+          :> QueryParam "emailFilter" Text
+          :> QueryParam "txDescriptionFilter" Text
+          :> PostNoContent
   , renewRequisition ::
       mode
         :- "institutions"

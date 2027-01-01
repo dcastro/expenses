@@ -21,10 +21,10 @@ spec :: Spec
 spec = describe "runSuggestionsHandler" do
   it "asks Claude once about each transaction from the last `lookbackDays` days" $ withEnv \env -> do
     -- `now` is 2026-11-02, and `lookbackDays` is 14.
-    (status, txIds) <-
+    (status, txIds, _) <-
       runSuggestions
         env
-        False
+        defaultParams
         [ mkRow "today" (fromGregorian 2026 11 2)
         , mkRow "split" (fromGregorian 2026 10 30)
         , mkRow "first-day" (fromGregorian 2026 10 19)
@@ -39,28 +39,55 @@ spec = describe "runSuggestionsHandler" do
       rows = [mkRow "without" day, mkRowWithSuggestion (Just "Old") "with" day]
 
     it "skips them by default" $ withEnv \env -> do
-      (_, txIds) <- runSuggestions env False rows
+      (_, txIds, _) <- runSuggestions env defaultParams rows
       txIds `shouldBe` ["without"]
 
     it "includes them with `overwrite`" $ withEnv \env -> do
-      (_, txIds) <- runSuggestions env True rows
+      (_, txIds, _) <- runSuggestions env defaultParams{overwrite = True} rows
       txIds `shouldBe` ["without", "with"]
 
+  it "uses `lookbackDays` and the filters from the request" $ withEnv \env -> do
+    (status, txIds, emailIds) <-
+      runSuggestions
+        env
+        defaultParams{lookbackDays = Just 93, emailFilter = Just "from:amazon", txDescriptionFilter = Just "amazon"}
+        [ mkRow "recent" (fromGregorian 2026 11 2)
+        , mkRow "first-day" (fromGregorian 2026 8 1)
+        , mkRow "too-old" (fromGregorian 2026 7 31)
+        , mkRowWith "COMPRA LIDL" Nothing "other-shop" (fromGregorian 2026 11 2)
+        ]
+    status `shouldBe` Right ()
+    txIds `shouldBe` ["recent", "first-day"]
+    -- The fake Gmail only returns this e-mail for the query with the filter and the 93 days.
+    emailIds `shouldBe` ["a@gmail.com/m2"]
+
   it "fails when the suggestions are off" $ withEnv \env -> do
-    (status, txIds) <- runSuggestions env{config = env.config{suggestions = Nothing}} False [mkRow "today" (fromGregorian 2026 11 2)]
+    (status, txIds, _) <- runSuggestions env{config = env.config{suggestions = Nothing}} defaultParams [mkRow "today" (fromGregorian 2026 11 2)]
     status `shouldBe` Left 400
     txIds `shouldBe` []
 
   it "does nothing in demo mode" $ withEnv \env -> do
-    (status, txIds) <- runSuggestions env{demoMode = True} False [mkRow "today" (fromGregorian 2026 11 2)]
+    (status, txIds, _) <- runSuggestions env{demoMode = True} defaultParams [mkRow "today" (fromGregorian 2026 11 2)]
     status `shouldBe` Right ()
     txIds `shouldBe` []
 
+-- | The query parameters of the request.
+data Params = Params
+  { overwrite :: Bool
+  , lookbackDays :: Maybe Natural
+  , emailFilter :: Maybe Text
+  , txDescriptionFilter :: Maybe Text
+  }
+
+defaultParams :: Params
+defaultParams = Params{overwrite = False, lookbackDays = Nothing, emailFilter = Nothing, txDescriptionFilter = Nothing}
+
 {- | Runs the handler with the given transactions in the db. The transaction "split" gets a second item.
-Returns the HTTP error code, and the IDs of the transactions in the prompts, in the order of the given transactions.
+Returns the HTTP error code, the IDs of the transactions in the prompts (in the order of the given transactions),
+and the IDs of the e-mails in the prompts.
 -}
-runSuggestions :: Env -> Bool -> [Db.TransactionJoinedRow] -> IO (Either Int (), [Text])
-runSuggestions env overwrite rows = do
+runSuggestions :: Env -> Params -> [Db.TransactionJoinedRow] -> IO (Either Int (), [Text], [Text])
+runSuggestions env Params{overwrite, lookbackDays, emailFilter, txDescriptionFilter} rows = do
   conn <- Util.mkInMemoryDbConn
   prompts <- newIORef []
   let
@@ -71,24 +98,28 @@ runSuggestions env overwrite rows = do
       for_ rows $ Db.insertTransactionJoinedRow c
       whenJustM (Db.getTransactionById c "split") \TransactionRecord{transactionId, account, date, desc, totalAmountCents, items} ->
         Db.updateExistingRecord c TransactionRecord{transactionId, account, date, desc, totalAmountCents, items = items <> items}
-    runErrorNoCallStack @ServerError $ runSuggestionsHandler overwrite
+    runErrorNoCallStack @ServerError $ runSuggestionsHandler overwrite lookbackDays emailFilter txDescriptionFilter
   promptLines <- concatMap lines <$> readIORef prompts
   let
     -- One entry for each row in the prompt's table.
     occurrences :: Db.TransactionJoinedRow -> [Text]
     occurrences row = row.transactionId <$ filter (T.isPrefixOf ("| " <> row.transactionId <> " |")) promptLines
-  pure (bimap (.errHTTPCode) (const ()) result, concatMap occurrences rows)
+    emailIds = map (T.takeWhile (/= '"')) $ mapMaybe (T.stripPrefix "<email id=\"") promptLines
+  pure (bimap (.errHTTPCode) (const ()) result, concatMap occurrences rows, emailIds)
 
 mkRow :: Text -> Day -> Db.TransactionJoinedRow
 mkRow = mkRowWithSuggestion Nothing
 
 mkRowWithSuggestion :: Maybe Text -> Text -> Day -> Db.TransactionJoinedRow
-mkRowWithSuggestion detailsSuggestion transactionId date =
+mkRowWithSuggestion = mkRowWith "COMPRA AMAZON"
+
+mkRowWith :: Text -> Maybe Text -> Text -> Day -> Db.TransactionJoinedRow
+mkRowWith desc detailsSuggestion transactionId date =
   Db.TransactionJoinedRow
     { transactionId
     , account = "Black"
     , date
-    , desc = "COMPRA AMAZON"
+    , desc
     , totalAmountCents = BECents (-59_98)
     , isExpense = True
     , itemIndex = 0

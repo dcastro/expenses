@@ -594,6 +594,10 @@ Make sure that the code compiles without warnings and that the tests pass after 
    - `POST /suggestions` (admin) runs only this step, for the transactions from the last
      `lookbackDays` days. In dev, use `just run-suggestions`. It skips the transactions that already
      have a suggestion, unless the query has the `overwrite` flag (`POST /suggestions?overwrite`).
+     These optional parameters help to find old purchases, without reaching the maximum of 200
+     emails: `lookbackDays` (replaces the value from the config), `emailFilter` (a Gmail search, added
+     to `gmailQuery`), and `txDescriptionFilter` (a part of the bank's description). Example:
+     `just rpi-suggestions '?lookbackDays=93&emailFilter=from:amazon&txDescriptionFilter=amazon'`
 8. Setup documentation. Deploy.
 
 ## Spike results

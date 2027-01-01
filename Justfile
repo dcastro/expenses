@@ -41,6 +41,7 @@ run *ARGS: dev-config
 
 # Suggest descriptions for the recent transactions, without a sync. The server must be running (`just run`).
 # By default, it skips the transactions that already have a suggestion. To include them: `just run-suggestions '?overwrite'`
+# For old purchases from one shop: `just run-suggestions '?lookbackDays=93&emailFilter=from:amazon&txDescriptionFilter=amazon'`
 run-suggestions query="":
     curl -v -X POST "http://localhost:8081/suggestions{{ query }}"
 
